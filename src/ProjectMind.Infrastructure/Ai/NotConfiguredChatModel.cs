@@ -17,7 +17,7 @@ public sealed class NotConfiguredChatModel(AiOptions options) : IChatModel
 
     public Task<ChatTurnResult> CompleteTurnAsync(ChatTurnRequest request, IChatToolExecutor tools, CancellationToken ct) =>
         Task.FromResult(new ChatTurnResult(
-            "AI bağlı değil (Mock mod). Sol menüdeki ⚙ Ayarlar sayfasından bir API anahtarı (Gemini, Claude veya Grok) " +
+            "AI bağlı değil (Mock mod). Sol menüdeki ⚙ Ayarlar sayfasından bir API anahtarı (Gemini, Claude, Grok veya Groq) " +
             "girip kaydedin ya da kayıtlı bir anahtar için \"Bunu kullan\"a basın.\n\n" +
             "Teşhis:\n" + (options.Diagnostics ?? "—"),
             ModelName));

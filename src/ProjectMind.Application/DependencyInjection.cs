@@ -43,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<Evaluation.EvaluationRunContext>();
         services.AddScoped<Evaluation.ProviderComparisonService>();
         services.AddScoped<Evaluation.MissingWorkRecallService>();
+        services.AddScoped<Diagnostics.AppLogService>();
         services.AddOptions<Evaluation.EvaluationOptions>();
         services.AddOptions<Demo.DemoOptions>();
         services.AddSingleton(TimeProvider.System);

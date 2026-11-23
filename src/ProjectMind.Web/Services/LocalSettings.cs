@@ -8,13 +8,17 @@ namespace ProjectMind.Web.Services;
 /// <summary>Ayarlar sayfasındaki anahtar tablosunun bir satırı. Anahtarın kendisi yoktur, yalnız maskeli hali.</summary>
 /// <param name="MaskedKey">"xai-…k3Fw (84 karakter)"; anahtar yoksa null.</param>
 /// <param name="Source">Anahtarın okunduğu yer (dosya adı / ortam değişkeni); anahtar yoksa null.</param>
+/// <param name="SourcePath">Anahtar bir dosyadan okunuyorsa dosyanın tam yolu (ipucu olarak gösterilir).</param>
 /// <param name="IsSelected">Ayarlarda seçili sağlayıcı (AI:Provider) bu mu?</param>
-public sealed record ProviderKeyStatus(string Provider, string Model, string? MaskedKey, string? Source, bool IsSelected)
+/// <param name="KeyOwner">Anahtar ön ekinden başka bir sağlayıcıya ait görünüyorsa o sağlayıcı (ör. Grok satırında "gsk_" → Groq).</param>
+public sealed record ProviderKeyStatus(
+    string Provider, string Model, string? MaskedKey, string? Source, bool IsSelected, string? KeyOwner = null,
+    string? SourcePath = null)
 {
     public bool HasKey => MaskedKey is not null;
 
-    /// <summary>Seçili ve anahtarı var: sohbet ve yorumlar bu sağlayıcıyla yapılır.</summary>
-    public bool IsActive => IsSelected && HasKey;
+    /// <summary>Seçili, anahtarı var ve anahtar bu sağlayıcıya ait: sohbet ve yorumlar bu sağlayıcıyla yapılır.</summary>
+    public bool IsActive => IsSelected && HasKey && KeyOwner is null;
 }
 
 /// <summary>
@@ -106,6 +110,34 @@ public static class LocalSettings
         return path;
     }
 
+    /// <summary>
+    /// Yanlış sağlayıcıya kaydedilmiş anahtarı doğru sağlayıcının bölümüne taşır (proje klasöründeki dosyada): anahtar
+    /// <paramref name="to"/>'ya yazılır, <paramref name="from"/>'da boş metin olur; seçili sağlayıcı <paramref name="from"/>
+    /// ise <paramref name="to"/> olur. Boş metin, alanı silmekten farklı olarak daha düşük öncelikli dosyalardaki eski
+    /// değeri de (ör. bin klasöründeki derleme kopyası) ezer; yoksa taşınan anahtar eski satırda görünmeye devam ederdi.
+    /// Anahtar bu dosyada değilse (ör. ortam değişkeni) hata verir.
+    /// </summary>
+    public static string MoveKey(string contentRoot, string from, string to)
+    {
+        var source = KnownProvider(from);
+        var target = KnownProvider(to);
+        var path = PrimaryPath(contentRoot);
+        var root = Load(path);
+        var ai = AiSection(root);
+        if (ai[source] is not JsonObject fromSection || fromSection["ApiKey"]?.GetValue<string>() is not { Length: > 0 } key)
+            throw new InvalidOperationException(
+                $"{source} anahtarı {FileName} dosyasında bulunamadı (ortam değişkeninden ya da başka bir dosyadan okunuyor olabilir).");
+
+        var targetSection = ai[target] as JsonObject ?? new JsonObject();
+        ai[target] = targetSection;
+        targetSection["ApiKey"] = key;
+        fromSection["ApiKey"] = "";
+        if (string.Equals(ai["Provider"]?.GetValue<string>(), source, StringComparison.OrdinalIgnoreCase))
+            ai["Provider"] = target;
+        Write(path, root);
+        return path;
+    }
+
     /// <summary>Anahtarın kendisini göstermeden durumunu özetler (ör. "AIza…k3Fw (39 karakter)"); yoksa null.</summary>
     public static string? Mask(string? key) => string.IsNullOrWhiteSpace(key)
         ? null
@@ -130,38 +162,54 @@ public static class LocalSettings
         {
             var provider = options.For(name)!;
             var masked = Mask(provider.ApiKey);
-            return new ProviderKeyStatus(name, provider.Model, masked,
-                masked is null ? null : KeySource(name, selected, configuration, environment), name == selected);
+            var owner = AiOptions.ProviderForKey(provider.ApiKey);
+            var (source, path) = masked is null ? (null, null) : KeySource(name, selected, configuration, environment);
+            return new ProviderKeyStatus(name, provider.Model, masked, source, name == selected,
+                owner is not null && owner != name ? owner : null, path);
         }).ToList();
     }
 
     /// <summary>
-    /// Anahtarın kaynağı, Program.cs'teki okuma sırasıyla: yapılandırmada AI:{sağlayıcı}:ApiKey (en öncelikli kaynak),
-    /// eski AI:ApiKey (yalnız seçili sağlayıcı), sonra standart ortam değişkeni.
+    /// Anahtarın kaynağı, Program.cs'teki okuma sırasıyla: yapılandırmada AI:{sağlayıcı}:ApiKey (değeri veren en öncelikli
+    /// kaynak; o kaynak boş yazmışsa yapılandırmada anahtar yok sayılır), eski AI:ApiKey (yalnız seçili sağlayıcı), sonra
+    /// standart ortam değişkeni. Dosyada tam yol da döner; bin klasöründeki derleme kopyası adında belirtilir.
     /// </summary>
-    private static string KeySource(string provider, string? selected, IConfiguration configuration, Func<string, string?> environment)
+    private static (string Label, string? Path) KeySource(
+        string provider, string? selected, IConfiguration configuration, Func<string, string?> environment)
     {
         var key = $"{AiOptions.SectionName}:{provider}:ApiKey";
         if (configuration is IConfigurationRoot root)
         {
             foreach (var source in root.Providers.Reverse())
             {
-                if (source.TryGet(key, out var value) && !string.IsNullOrWhiteSpace(value))
-                    return source switch
-                    {
-                        FileConfigurationProvider file => Path.GetFileName(file.Source.Path) ?? "ayar dosyası",
-                        EnvironmentVariablesConfigurationProvider => $"ortam değişkeni AI__{provider}__ApiKey",
-                        _ => "yapılandırma"
-                    };
+                if (!source.TryGet(key, out var value))
+                    continue;
+                if (string.IsNullOrWhiteSpace(value))
+                    break;   // en öncelikli kaynak boş yazmış: aşağıdaki eski kopyalar geçersiz
+                return source switch
+                {
+                    FileConfigurationProvider file => FileLabel(file),
+                    EnvironmentVariablesConfigurationProvider => ($"ortam değişkeni AI__{provider}__ApiKey", null),
+                    _ => ("yapılandırma", null)
+                };
             }
         }
 
         if (provider == selected && !string.IsNullOrWhiteSpace(configuration[$"{AiOptions.SectionName}:ApiKey"]))
-            return "eski AI:ApiKey ayarı";
+            return ("eski AI:ApiKey ayarı", null);
         var variable = AiOptions.EnvironmentVariableFor(provider);
         return variable is not null && !string.IsNullOrWhiteSpace(environment(variable))
-            ? $"ortam değişkeni {variable}"
-            : "yapılandırma";
+            ? ($"ortam değişkeni {variable}", null)
+            : ("yapılandırma", null);
+    }
+
+    private static (string Label, string? Path) FileLabel(FileConfigurationProvider file)
+    {
+        var name = Path.GetFileName(file.Source.Path) ?? "ayar dosyası";
+        var path = file.Source.Path is null ? null : file.Source.FileProvider?.GetFileInfo(file.Source.Path).PhysicalPath;
+        var inBin = path is not null && path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Contains("bin", StringComparer.OrdinalIgnoreCase);
+        return (inBin ? $"{name} (bin klasöründeki derleme kopyası)" : name, path);
     }
 
     private static string KnownProvider(string provider) =>

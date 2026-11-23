@@ -22,6 +22,8 @@ public sealed class WebFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", "unused");
+        // Paylaşılan tek SQLite bağlantısına arka plandan log yazılmasın (bağlantı iş parçacığı güvenli değil).
+        builder.UseSetting("AppLog:Enabled", "false");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();

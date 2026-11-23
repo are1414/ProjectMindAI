@@ -115,6 +115,13 @@ public class LocalSettingsTests : IDisposable
         Assert.Equal("Grok", config["AI:Provider"]);
         Assert.Equal("xai-NEW", config["AI:Grok:ApiKey"]);
         Assert.Equal("AIzaOLD", config["AI:Gemini:ApiKey"]);   // yalnız bin'de olan anahtar da okunur
+
+        var options = new AiOptions { Provider = "Grok", Gemini = new() { ApiKey = "AIzaOLD" }, Grok = new() { ApiKey = "xai-NEW" } };
+        var statuses = LocalSettings.KeyStatuses(options, config, _ => null);
+        Assert.Equal("appsettings.Local.json (bin klasöründeki derleme kopyası)", statuses.Single(s => s.Provider == "Gemini").Source);
+        var grok = statuses.Single(s => s.Provider == "Grok");
+        Assert.Equal(LocalSettings.FileName, grok.Source);
+        Assert.Equal(LocalFile, grok.SourcePath);
     }
 
     [Fact]
@@ -134,7 +141,7 @@ public class LocalSettingsTests : IDisposable
         var statuses = LocalSettings.KeyStatuses(options, config,
             name => name == "GEMINI_API_KEY" ? "AIzaFROMENV5678" : null);
 
-        Assert.Equal(["Gemini", "Claude", "Grok"], statuses.Select(s => s.Provider));
+        Assert.Equal(["Gemini", "Claude", "Grok", "Groq"], statuses.Select(s => s.Provider));
         var grok = statuses[2];
         Assert.Equal("xai-…1234 (18 karakter)", grok.MaskedKey);
         Assert.Equal(LocalSettings.FileName, grok.Source);
@@ -162,6 +169,41 @@ public class LocalSettingsTests : IDisposable
         Assert.False(claude.IsActive);
         Assert.Equal("Mock (API anahtarı okunamadı)", new AiOptions { Provider = "Claude" }.ActiveModelLabel());
         Assert.Equal("Grok · grok-4.7", new AiOptions { Provider = "GROK", Grok = new() { Model = "grok-4.7", ApiKey = "k" } }.ActiveModelLabel());
+    }
+
+    [Fact]
+    public void Groq_key_saved_under_xai_grok_is_flagged_and_can_be_moved()
+    {
+        File.WriteAllText(LocalFile, """{ "AI": { "Provider": "Grok", "Gemini": { "ApiKey": "AIzaG" }, "Grok": { "ApiKey": "gsk_GROQKEY1234" } } }""");
+        var options = new AiOptions { Provider = "Grok", Gemini = new() { ApiKey = "AIzaG" }, Grok = new() { ApiKey = "gsk_GROQKEY1234" } };
+
+        var grok = LocalSettings.KeyStatuses(options, new ConfigurationManager(), _ => null).Single(s => s.Provider == "Grok");
+        Assert.Equal("Groq", grok.KeyOwner);
+
+        LocalSettings.MoveKey(_root, "Grok", "Groq");
+
+        var ai = JsonNode.Parse(File.ReadAllText(LocalFile))!["AI"]!;
+        Assert.Equal("Groq", ai["Provider"]!.GetValue<string>());           // seçili sağlayıcı da taşındı
+        Assert.Equal("gsk_GROQKEY1234", ai["Groq"]!["ApiKey"]!.GetValue<string>());
+        Assert.Equal("", ai["Grok"]!["ApiKey"]!.GetValue<string>());   // boş metin eski kopyaları da ezer
+        Assert.Equal("AIzaG", ai["Gemini"]!["ApiKey"]!.GetValue<string>());  // diğer anahtarlar korunur
+        Assert.Throws<InvalidOperationException>(() => LocalSettings.MoveKey(_root, "Grok", "Groq"));   // artık yok
+    }
+
+    [Fact]
+    public void Moved_key_no_longer_appears_even_if_a_stale_bin_copy_still_has_it()
+    {
+        Directory.CreateDirectory(Bin);
+        File.WriteAllText(Path.Combine(Bin, LocalSettings.FileName), """{ "AI": { "Grok": { "ApiKey": "gsk_STALECOPY" } } }""");
+        File.WriteAllText(LocalFile, """{ "AI": { "Provider": "Grok", "Grok": { "ApiKey": "gsk_STALECOPY" } } }""");
+
+        LocalSettings.MoveKey(_root, "Grok", "Groq");
+        var config = new ConfigurationManager();
+        LocalSettings.Register(config, _root, Bin);
+
+        Assert.Equal("", config["AI:Grok:ApiKey"]);            // proje dosyasındaki boş metin bin kopyasını ezer
+        Assert.Equal("gsk_STALECOPY", config["AI:Groq:ApiKey"]);
+        Assert.Equal("Groq", config["AI:Provider"]);
     }
 
     public void Dispose()

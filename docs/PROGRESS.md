@@ -4,6 +4,96 @@ Her oturum sonunda en üste yeni kayıt eklenir. Format: yapılanlar · varsayı
 
 ---
 
+## 2026-11-23 (33) — Log kayıtları sayfası ve Groq sağlayıcısı
+
+Kapsam: Kullanıcı istekleri. (1) "Log tablosu aç, gelen hataları ve AI'dan gelen cevabı yaz, neden cevap dönmediğini
+görelim; uygulama içinde filtreli sayfa olsun." (2) Groq hızlı başlangıç kodu ile "Bağlantı yöntemin doğru mu? Anahtarı doğru
+yazdım ama erişmiyor." Aktif faz (Faz 9) dışında, PLAN'a ayrı maddeler. Kararlar: D37 (loglar), D38 (Groq).
+
+- **Teşhis (2)**: Ayarlar'daki "Grok" satırında kayıtlı anahtar `gsk_` ile başlıyordu (yalnız ilk 4 karakter ve uzunluk
+  okundu), yani **Groq** (groq.com) anahtarıydı; eklenen sağlayıcı ise xAI **Grok**'tu (`api.x.ai`). İstekler Groq anahtarıyla
+  xAI'ye gittiği için reddediliyordu. Kod hatası değil, ad karışıklığı.
+- **Doğrulama (uydurmamak için)**: Groq dokümanı okundu (console.groq.com/docs: overview, models, rate-limits,
+  structured-outputs, tool-use, reasoning, errors, api-reference, deprecations).
+  - Uç nokta `https://api.groq.com/openai/v1/chat/completions`, kimlik doğrulama Bearer.
+  - Production modeller: `openai/gpt-oss-120b`, `openai/gpt-oss-20b`. Llama 3.x için kapatma tarihi geçmiş görünüyor.
+  - Strict JSON şeması gpt-oss'ta destekleniyor: tüm alanlar `required`, `additionalProperties: false`. Bizim iki şema uyuyor.
+  - Structured output araçlarla birlikte kullanılamıyor (bizim JSON çağrısı zaten araçsız).
+  - `reasoning_effort` gpt-oss'ta low/medium/high; desteklenmeyen değerde 400.
+  - Araç sonucu örneklerinde `name` var. gpt-oss için "paralel araç çağrısı yok".
+  - Ücretsiz katman TPM: tabloda 8K, model sayfasında 250K (çelişkili).
+  - Claude SDK'sının `HttpClient` özelliği paket XML belgesinden doğrulandı.
+- **Domain / DB**: `AppLog` varlığı, `AppLogKind` ve `AppLogLevel` enum'ları (metin), migration `AddAppLogs` (yalnız yeni
+  tablo + 2 indeks).
+- **Infrastructure / Logging**:
+  - `AppLogOptions` (`AppLog` bölümü), `AppLogQueue` (sınırlı kanal, kesme, AsyncLocal bastırma).
+  - `DatabaseLoggerProvider` (ProjectMind.* ≥ Warning, diğerleri ≥ Error).
+  - `AiHttpLogHandler` (DelegatingHandler; Gemini/Grok/Groq typed client'larına ve Claude'un adlandırılmış istemcisine).
+  - `AiResponseInspector` ("bitiş: MAX_TOKENS · metin ve araç çağrısı yok", "Hata: RESOURCE_EXHAUSTED · …").
+- **Infrastructure / Ai**:
+  - `OpenAiCompatibleChatModel` tabanı; `GrokChatModel` ve yeni `GroqChatModel` ince alt sınıflar.
+  - Anahtar sahibi kontrolü: yanlış sağlayıcıdaki anahtarla istek gönderilmez.
+  - 413 ve `tool_use_failed` mesajları.
+  - `ClaudeChatModel` SDK'ya adlandırılmış `HttpClient` verir.
+  - DI: Groq kaydı; `EvaluationModelCatalog` sağlayıcı listesinden Groq'u kendiliğinden alır.
+- **Application**: `AppLogService` (filtre, en az seviye, yerel gün → UTC, sayfa, ayrıntı + JSON girintileme),
+  `AiOptions`: `GroqProvider`, `Groq` (`openai/gpt-oss-120b`), `GroqReasoningEffort`, `ProviderForKey`, `GROQ_API_KEY`.
+- **Web**:
+  - `AppLogWriter` (BackgroundService) ve Program.cs kaydı.
+  - **`/logs` sayfası** ve kenar çubuğunda **🧾 Log kayıtları**.
+  - Ayarlar:
+    - Groq satırı ve bağlantısı (console.groq.com/keys).
+    - Uyumsuz anahtar için uyarı, "Seçili, anahtar uyumsuz" durumu ve **"… satırına taşı"**. Kaydederken ön ek kontrolü
+      sağlayıcıyı düzeltir.
+    - Üstte uyumsuzluk uyarısı; uyumsuz satır yeşil (etkin) gösterilmez.
+    - Kaynak sütunu bin kopyasını ayırır, tam yol ipucunda. Sayfa genişliği 720 → 880 px.
+- **Bulunan ve düzeltilen hatalar (canlı denemede)**:
+  - İlk taşıma sürümü alanı siliyordu. Proje klasöründeki dosyada alan kalmayınca bin klasöründeki **derleme kopyası**
+    (gerçek dosyanın build anındaki hali) aynı anahtarı yeniden getiriyor ve satır "taşınmamış" görünüyordu. Artık boş
+    metin yazılıyor (üst öncelikli boş değer alttaki kopyayı ezer); test eklendi.
+  - Kaynak tespiti, en öncelikli kaynak boş yazmışken alttaki kopyayı kaynak gösterebiliyordu; düzeltildi.
+  - HTTP kaydedici `api.groq.com`'u, cevap özetleyici Groq'un OpenAI biçimli cevabını tanımıyordu; testler yakaladı.
+- **Testler (+36; toplam 402, diğer oturumun aynı gün eklediği 14 test dahil)**:
+  - `AppLoggingTests`: kaydedici (ham cevap ve anahtar/sorgu/istek gövdesinin yazılmaması, model kaynağı, bağlantı
+    hatası, kapalıyken kayıt yok), özetleyici (11 + 3 durum), log sağlayıcısı eşikleri ve bastırma, kesme.
+  - `AppLogServiceTests`: filtreler, sayfa, ayrıntı biçimi.
+  - `GroqChatModelTests`: uç nokta, `name`, anahtar sahibi kontrolü (istek gitmez), 413 mesajı, ön ek tablosu.
+  - `LocalSettingsTests`: taşıma, uyumsuzluk, bin kopyası etiketi, taşınan anahtarın eski kopyadan geri gelmemesi.
+  - `GrokChatModelTests` / katalog listeleri Groq'la güncellendi.
+- **Test**: `dotnet build` 0 uyarı / 0 hata, `dotnet test` 402/402 yeşil (ayrı `--artifacts-path`).
+- **Canlı deneme** (gerçek veritabanına dokunulmadı): ayrı `ProjectMindAIDb_LogTest` veritabanı (`ConnectionStrings__Default`)
+  ve geçici klasörde sahte anahtarlar (Grok satırında `gsk_…`); 5203 portu, headless Edge. Deneme sonunda test
+  veritabanı silindi.
+  - Ayarlar uyumsuzluğu gösterdi. Sohbet mesajı istek göndermeden açıklayıcı hata verdi, uyarı logu yazıldı.
+  - "Groq satırına taşı" sonrası Groq "Kullanılıyor" oldu. Bin kopyasında gerçek anahtar dururken Grok satırı "Tanımlı
+    değil" oldu (düzeltmeden sonra).
+  - Sahte anahtarlı Groq isteği (projesiz boş sohbet, yalnız sistem istemi) sayfada şöyle göründü:
+    `401 Unauthorized · 348 ms · Hata: invalid_request_error · Invalid API Key`. Ham cevap girintili JSON olarak açıldı,
+    uygulama hatası satırı da yazıldı.
+- **Ölçüm**: sohbet isteği başına sabit yük ≈ 13 800 karakter (sistem istemi 3 954 + 13 aracın şeması 9 852), Türkçe
+  için kabaca 4–5 bin token. Üstüne proje bağlamı ve geçmiş eklenir; her araç turunda tekrar gönderilir.
+- **Paket**: yeni paket yok. Hosting soyutlamaları Infrastructure'da olmadığı için arka plan yazıcısı Web'de.
+
+**Varsayımlar**:
+- "Gelen hatalar" = uygulamanın uyarı/hata logları + AI isteklerinin hata cevapları. Başarılı AI cevapları da (Bilgi)
+  saklanır, çünkü "cevap neden boş?" sorusu 200 dönen cevapta da çıkıyor (MAX_TOKENS, SAFETY).
+- İstek gövdesi saklanmaz (D25): bağlam büyük ve proje verisi içerir; teşhis için cevap ve durum kodu yeterli.
+- Groq varsayılan modeli `openai/gpt-oss-120b` (kullanıcının örneğindeki `gpt-oss-20b` ile aynı sınırlar, daha güçlü).
+- Gemini anahtar biçimi (`AIza…` / `AQ.…`) kesin olmadığı için ön ekten tanınmaz.
+
+**Bilinen sorunlar**:
+- Gerçek Groq anahtarıyla deneme yapılmadı (yalnız sahte anahtarla 401). Kullanıcının Ayarlar'da "Groq satırına taşı"ya
+  basıp bir sohbet denemesi gerekiyor.
+- Groq ücretsiz katmanında dakikalık token sınırı (dokümanda 8K) bu uygulamanın çok adımlı sohbetleri için dar. 429/413
+  alınabilir; Log kayıtları sayfası bunu gösterir (Fikir Havuzu: retry-after, hafif mod).
+- gpt-oss paralel araç çağrısı yapmıyor; çok kartlı isteklerde araç turu sınırına (`MaxToolRounds` 8) daha çabuk ulaşılabilir.
+- Yazıcı kapanışta kuyrukta kalanları bir kez yazmayı dener; uygulama zorla kapatılırsa son birkaç kayıt kaybolabilir.
+
+**Sıradaki adım**: Kullanıcı Ayarlar'da "Groq satırına taşı"ya basıp sohbeti denemeli; cevap gelmezse Log kayıtları'nda
+AI istekleri filtresine bakmalı. Ardından Faz 9 açık maddeleri.
+
+---
+
 ## 2026-11-23 (32) — Genel hata taraması: form hataları, snapshot yarışı, alt iş döngüsü, Gemini kotası
 
 Kapsam: Kullanıcı isteği ("projede hatalar var, genel tarama yapıp çöz; kişi ekle / alt iş ekle deyince error yazıyor").

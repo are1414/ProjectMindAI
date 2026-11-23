@@ -235,6 +235,6 @@ public class GrokChatModelTests
         Assert.Equal("grok-test", grok.ModelName);
         Assert.Equal("Grok/grok-test", Assert.IsType<GrokChatModel>(grok.Model).ProviderKey);
         Assert.All(catalog.Where(p => p.Name != AiOptions.GrokProvider), p => Assert.False(p.IsAvailable));
-        Assert.Equal(["Gemini", "Claude", "Grok", "Mock"], catalog.Select(p => p.Name));
+        Assert.Equal(["Gemini", "Claude", "Grok", "Groq", "Mock"], catalog.Select(p => p.Name));
     }
 }

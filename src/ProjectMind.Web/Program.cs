@@ -27,6 +27,10 @@ builder.Services.Configure<ProjectMind.Application.Demo.DemoOptions>(builder.Con
 builder.Services.Configure<ProjectMind.Application.Ml.MlOptions>(builder.Configuration.GetSection(ProjectMind.Application.Ml.MlOptions.Section));
 builder.Services.Configure<ProjectMind.Application.Evaluation.EvaluationOptions>(
     builder.Configuration.GetSection(ProjectMind.Application.Evaluation.EvaluationOptions.Section));
+// Log kayıtları (D37): kuyruktaki kayıtları veritabanına yazan arka plan servisi; Log kayıtları sayfası okur.
+builder.Services.Configure<ProjectMind.Infrastructure.Logging.AppLogOptions>(
+    builder.Configuration.GetSection(ProjectMind.Infrastructure.Logging.AppLogOptions.Section));
+builder.Services.AddHostedService<AppLogWriter>();
 // Model klasörü göreli verilirse uygulama klasörüne göre çözülür (App_Data/models, git'e girmez).
 builder.Services.PostConfigure<ProjectMind.Application.Ml.MlOptions>(o =>
     o.ModelDirectory = Path.Combine(builder.Environment.ContentRootPath, o.ModelDirectory));

@@ -13,6 +13,13 @@
         <h2>Yapay zekâ bağlantısı</h2>
         <p>
             Şu an kullanılan: <strong>@AiSettings.CurrentValue.ActiveModelLabel()</strong>
+            @if (_statuses.FirstOrDefault(s => s.IsSelected) is { KeyOwner: { } selectedOwner } selected)
+            {
+                <span class="key-warning">
+                    ⚠ @DisplayName(selected.Provider) için kayıtlı anahtar bir @DisplayName(selectedOwner) anahtarı; AI cevap vermez.
+                    Aşağıdaki tabloda "@selectedOwner satırına taşı" düğmesine basın.
+                </span>
+            }
         </p>
 
         <h3>Kayıtlı API anahtarları</h3>
@@ -22,7 +29,7 @@
                     <tr><th>Sağlayıcı</th><th>Anahtar</th><th>Kaynak</th><th>Model</th><th>Durum</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (var s in LocalSettings.KeyStatuses(AiSettings.CurrentValue, Configuration))
+                    @foreach (var s in _statuses)
                     {
                         <tr class="@(s.IsActive ? "key-active" : null)">
                             <td>@DisplayName(s.Provider)</td>
@@ -30,16 +37,27 @@
                                 @if (s.HasKey)
                                 {
                                     <code>@s.MaskedKey</code>
+                                    @if (s.KeyOwner is { } owner)
+                                    {
+                                        <div class="key-warning">
+                                            ⚠ Bu bir @DisplayName(owner) anahtarı; bu satırda çalışmaz.
+                                            <button class="btn btn-xs" @onclick="() => Move(s.Provider, owner)">@owner satırına taşı</button>
+                                        </div>
+                                    }
                                 }
                                 else
                                 {
                                     <span class="muted">Tanımlı değil</span>
                                 }
                             </td>
-                            <td class="small muted">@(s.Source ?? "—")</td>
+                            <td class="small muted" title="@s.SourcePath">@(s.Source ?? "—")</td>
                             <td class="small">@s.Model</td>
                             <td>
-                                @if (s.IsActive)
+                                @if (s.KeyOwner is not null)
+                                {
+                                    <span class="status status-blocked">@(s.IsSelected ? "Seçili, anahtar uyumsuz" : "Anahtar uyumsuz")</span>
+                                }
+                                else if (s.IsActive)
                                 {
                                     <span class="status status-done">Kullanılıyor</span>
                                 }
@@ -89,7 +107,8 @@
         <small class="muted">
             Gemini: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ·
             Claude: <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> ·
-            Grok: <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a>
+            Grok (xAI): <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a> ·
+            Groq: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>
         </small>
 
         <label for="ai-model">Model (boş bırakılırsa varsayılan)</label>
@@ -120,6 +139,15 @@
     private ElementReference _keyInput;
     private IDisposable? _subscription;
 
+    // Her çizimden önce güncel ayarlardan (dosya değişince yeniden yüklenir) hesaplanır.
+    private IReadOnlyList<ProviderKeyStatus> _statuses = [];
+
+    protected override bool ShouldRender()
+    {
+        _statuses = LocalSettings.KeyStatuses(AiSettings.CurrentValue, Configuration);
+        return true;
+    }
+
     private string KeyPlaceholder => LocalSettings.Mask(AiSettings.CurrentValue.For(_provider)?.ApiKey) is { } current
         ? $"Kayıtlı: {current} — değiştirmek için yenisini yapıştırın"
         : "Anahtarı buraya yapıştırın";
@@ -129,11 +157,13 @@
         AiOptions.GeminiProvider => "Google Gemini",
         AiOptions.ClaudeProvider => "Anthropic Claude",
         AiOptions.GrokProvider => "xAI Grok",
+        AiOptions.GroqProvider => "Groq",
         _ => provider
     };
 
     protected override void OnInitialized()
     {
+        _statuses = LocalSettings.KeyStatuses(AiSettings.CurrentValue, Configuration);
         _provider = AiOptions.Canonical(AiSettings.CurrentValue.Provider) ?? AiOptions.GeminiProvider;
         // Dosya değişince ayarlar yeniden yüklenir; ekrandaki "şu an kullanılan" bilgisi ve tablo güncellensin.
         _subscription = AiSettings.OnChange((_, _) => InvokeAsync(StateHasChanged));
@@ -141,6 +171,16 @@
 
     private void Save()
     {
+        // Ön ekinden sahibi belli anahtar yanlış sağlayıcıya kaydedilmesin (ör. Groq "gsk_" anahtarı xAI Grok'a).
+        if (AiOptions.ProviderForKey(_apiKey) is { } owner && owner != _provider)
+        {
+            _error = true;
+            _message = $"Bu anahtar bir {DisplayName(owner)} anahtarı (ön ekinden belli), ama sağlayıcı olarak " +
+                       $"{DisplayName(_provider)} seçiliydi. Sağlayıcıyı {DisplayName(owner)} yaptım; kontrol edip yeniden kaydedin.";
+            _provider = owner;
+            return;
+        }
+
         var name = _provider;
         Write(() => LocalSettings.Save(Env.ContentRootPath, name, _apiKey, _model),
             $"{DisplayName(name)} anahtarı kaydedildi ve seçildi. Diğer anahtarlar korunur; birkaç saniye içinde tablo ve " +
@@ -158,6 +198,22 @@
             $"{DisplayName(provider)} seçildi. Birkaç saniye içinde 'Şu an kullanılan' güncellenecek.");
         if (!_error)
             _provider = provider;   // alttaki form da seçilen sağlayıcıyı göstersin
+    }
+
+    private void Move(string from, string to)
+    {
+        try
+        {
+            LocalSettings.MoveKey(Env.ContentRootPath, from, to);
+            _error = false;
+            _message = $"Anahtar {DisplayName(from)} satırından {DisplayName(to)} satırına taşındı. Birkaç saniye içinde tablo güncellenecek.";
+            _provider = to;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _error = true;
+            _message = ex.Message;
+        }
     }
 
     private async Task StartAddAsync(string provider)

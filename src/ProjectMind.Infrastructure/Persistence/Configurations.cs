@@ -243,3 +243,18 @@ internal sealed class SurveyAnswerConfiguration : IEntityTypeConfiguration<Surve
         b.HasIndex(x => new { x.SurveyResponseId, x.ItemCode }).IsUnique();
     }
 }
+
+internal sealed class AppLogConfiguration : IEntityTypeConfiguration<AppLog>
+{
+    public void Configure(EntityTypeBuilder<AppLog> b)
+    {
+        b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.Level).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.Source).HasMaxLength(AppLog.SourceMaxLength).IsRequired();
+        b.Property(x => x.Message).HasMaxLength(AppLog.MessageMaxLength).IsRequired();
+        b.Property(x => x.Provider).HasMaxLength(AppLog.ProviderMaxLength);
+        b.Property(x => x.Model).HasMaxLength(AppLog.ModelMaxLength);
+        b.HasIndex(x => x.OccurredAt);
+        b.HasIndex(x => new { x.Kind, x.Level, x.OccurredAt });
+    }
+}

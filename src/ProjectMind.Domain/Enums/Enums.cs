@@ -134,3 +134,21 @@ public enum EvaluationRunStatus
     [Display(Name = "İptal edildi")] Cancelled,
     [Display(Name = "Hata")] Failed
 }
+
+/// <summary>Log kaydının türü (Log kayıtları sayfası).</summary>
+public enum AppLogKind
+{
+    /// <summary>AI sağlayıcısına yapılan tek bir HTTP isteği ve gelen ham cevap (ya da hata).</summary>
+    [Display(Name = "AI isteği")] AiRequest,
+
+    /// <summary>Uygulamanın kendi logu (uyarı/hata; ör. sağlayıcı hatası, beklenmeyen istisna).</summary>
+    [Display(Name = "Uygulama")] Application
+}
+
+/// <summary>Log kaydının önemi.</summary>
+public enum AppLogLevel
+{
+    [Display(Name = "Bilgi")] Information,
+    [Display(Name = "Uyarı")] Warning,
+    [Display(Name = "Hata")] Error
+}

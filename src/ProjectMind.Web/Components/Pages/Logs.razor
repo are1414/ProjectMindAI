@@ -1,0 +1,217 @@
+@page "/logs"
+@using ProjectMind.Application.Diagnostics
+@inject AppScope Scope
+
+<PageTitle>Log kayıtları · ProjectMind AI</PageTitle>
+
+<div class="experiments logs">
+    <h1>Log kayıtları</h1>
+    <p class="muted">
+        AI sağlayıcılarına giden her istek, HTTP durumu, süre ve <strong>gelen ham cevapla</strong> birlikte burada; uygulamanın
+        uyarı ve hataları da. "AI neden cevap vermedi?" sorusu için satırı açıp cevabı okuyun (ör. kota dolu, anahtar geçersiz,
+        bitiş nedeni MAX_TOKENS). Modele giden istek (proje bağlamı) ve API anahtarı kaydedilmez. Kayıtlar
+        @(RetentionNote) saklanır.
+    </p>
+
+    <form class="log-filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+        <label>
+            Tür
+            <select @bind="_kind" @bind:after="ApplyAsync">
+                <option value="">Tümü</option>
+                <option value="@AppLogKind.AiRequest">AI istekleri</option>
+                <option value="@AppLogKind.Application">Uygulama</option>
+            </select>
+        </label>
+        <label>
+            Seviye
+            <select @bind="_level" @bind:after="ApplyAsync">
+                <option value="">Tümü</option>
+                <option value="@AppLogLevel.Warning">Uyarı ve hata</option>
+                <option value="@AppLogLevel.Error">Yalnız hata</option>
+            </select>
+        </label>
+        <label>
+            Sağlayıcı
+            <select @bind="_provider" @bind:after="ApplyAsync">
+                <option value="">Tümü</option>
+                @foreach (var name in AiOptions.ProviderNames)
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </label>
+        <label>
+            Başlangıç
+            <input type="date" @bind="_from" @bind:after="ApplyAsync" />
+        </label>
+        <label>
+            Bitiş
+            <input type="date" @bind="_to" @bind:after="ApplyAsync" />
+        </label>
+        <label class="log-search">
+            Ara (mesaj, ham cevap, model)
+            <input @bind="_search" placeholder="ör. 429, quota, MAX_TOKENS" />
+        </label>
+        <div class="log-filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Ara</button>
+            <button type="button" class="btn btn-sm" @onclick="ResetAsync">Filtreleri temizle</button>
+            <button type="button" class="btn btn-sm" @onclick="LoadAsync">Yenile</button>
+        </div>
+    </form>
+
+    @if (_error is not null)
+    {
+        <div class="inline-error">@_error</div>
+    }
+
+    @if (_page is not { } result)
+    {
+        <p class="muted">Yükleniyor…</p>
+    }
+    else if (result.Rows.Count == 0)
+    {
+        <p class="muted">Filtreye uyan kayıt yok.</p>
+    }
+    else
+    {
+        <p class="muted small">@result.Total kayıt@(result.Total > result.Rows.Count ? $" · en yeni {result.Rows.Count} tanesi gösteriliyor" : "") · en yeni üstte</p>
+        <div class="key-table-wrap">
+            <table class="table table-compact log-table">
+                <thead>
+                    <tr>
+                        <th>Zaman</th><th>Seviye</th><th>Tür</th><th>Sağlayıcı · model</th>
+                        <th class="num">HTTP</th><th class="num">Süre</th><th>Mesaj</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in result.Rows)
+                    {
+                        var open = _openId == r.Id;
+                        <tr class="log-row log-@r.Level.ToString().ToLowerInvariant() @(open ? "log-open" : null)" @onclick="() => ToggleAsync(r)">
+                            <td class="nowrap">@r.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", Tr)</td>
+                            <td><span class="status @LevelClass(r.Level)">@Format.Name(r.Level)</span></td>
+                            <td class="small">@Format.Name(r.Kind)</td>
+                            <td class="small">@(r.Provider is null ? "—" : r.Model is null ? r.Provider : $"{r.Provider} · {r.Model}")</td>
+                            <td class="num">@(r.HttpStatus?.ToString() ?? "—")</td>
+                            <td class="num nowrap">@(r.DurationMs is { } ms ? DurationText(ms) : "—")</td>
+                            <td class="log-message">@r.Message</td>
+                            <td>
+                                @if (r.HasDetail)
+                                {
+                                    <button type="button" class="btn btn-xs" aria-expanded="@(open ? "true" : "false")">@(open ? "Kapat" : "Ayrıntı")</button>
+                                }
+                            </td>
+                        </tr>
+                        @if (open)
+                        {
+                            <tr class="log-detail-row">
+                                <td colspan="8">
+                                    <div class="small muted">Kaynak: <code>@r.Source</code></div>
+                                    <div class="log-message-full">@r.Message</div>
+                                    @if (r.HasDetail)
+                                    {
+                                        <div class="small muted">@(r.Kind == AppLogKind.AiRequest ? "Gelen ham cevap" : "İstisna ayrıntısı")</div>
+                                        <pre class="log-detail">@(_detail ?? "Yükleniyor…")</pre>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (result.Total > result.Rows.Count && _take < AppLogService.MaxTake)
+        {
+            <div class="experiment-actions">
+                <button class="btn btn-sm" @onclick="MoreAsync">Daha fazla göster</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    [Inject] private Microsoft.Extensions.Options.IOptionsMonitor<ProjectMind.Infrastructure.Logging.AppLogOptions> LogOptions { get; set; } = default!;
+
+    private string _kind = "";
+    private string _level = "";
+    private string _provider = "";
+    private DateOnly? _from;
+    private DateOnly? _to;
+    private string _search = "";
+    private int _take = AppLogService.PageSize;
+    private AppLogPage? _page;
+    private string? _error;
+    private long? _openId;
+    private string? _detail;
+
+    private string RetentionNote => LogOptions.CurrentValue.RetentionDays > 0
+        ? $"{LogOptions.CurrentValue.RetentionDays} gün"
+        : "süresiz";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        var filter = new AppLogFilter(
+            Enum.TryParse<AppLogKind>(_kind, out var kind) ? kind : null,
+            Enum.TryParse<AppLogLevel>(_level, out var level) ? level : null,
+            string.IsNullOrEmpty(_provider) ? null : _provider,
+            _from, _to,
+            string.IsNullOrWhiteSpace(_search) ? null : _search,
+            _take);
+        try
+        {
+            _page = await Scope.RunAsync<AppLogService, AppLogPage>(s => s.SearchAsync(filter, CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _error = $"Kayıtlar okunamadı: {ex.Message}";
+            _page ??= new AppLogPage([], 0);
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        _take = AppLogService.PageSize;
+        _openId = null;
+        await LoadAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        (_kind, _level, _provider, _from, _to, _search) = ("", "", "", null, null, "");
+        await ApplyAsync();
+    }
+
+    private async Task MoreAsync()
+    {
+        _take = Math.Min(_take + AppLogService.PageSize, AppLogService.MaxTake);
+        await LoadAsync();
+    }
+
+    private async Task ToggleAsync(AppLogRow row)
+    {
+        if (_openId == row.Id)
+        {
+            _openId = null;
+            return;
+        }
+        _openId = row.Id;
+        _detail = null;
+        if (row.HasDetail)
+            _detail = await Scope.RunAsync<AppLogService, string?>(s => s.GetDetailAsync(row.Id, CancellationToken.None)) ?? "";
+    }
+
+    private static string LevelClass(AppLogLevel level) => level switch
+    {
+        AppLogLevel.Error => "status-blocked",
+        AppLogLevel.Warning => "status-warning",
+        _ => "status-done"
+    };
+
+    private static string DurationText(long ms) =>
+        ms >= 1000 ? $"{(ms / 1000.0).ToString("0.0", Tr)} sn" : $"{ms} ms";
+}

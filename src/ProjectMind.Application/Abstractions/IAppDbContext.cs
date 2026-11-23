@@ -22,6 +22,7 @@ public interface IAppDbContext
     DbSet<SurveyResponse> SurveyResponses { get; }
     DbSet<SurveyAnswer> SurveyAnswers { get; }
     DbSet<EvaluationRun> EvaluationRuns { get; }
+    DbSet<AppLog> AppLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

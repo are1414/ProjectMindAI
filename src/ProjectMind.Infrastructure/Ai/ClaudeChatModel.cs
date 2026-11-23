@@ -13,12 +13,17 @@ namespace ProjectMind.Infrastructure.Ai;
 /// Claude (Anthropic Messages API) ile bir sohbet turu yürütür: model araç çağırdıkça executor'a iletir,
 /// sonucu geri gönderir ve model metin cevabıyla bitirene kadar döner.
 /// </summary>
-public sealed class ClaudeChatModel(AiOptions options, ILogger<ClaudeChatModel> logger) : IChatModel
+public sealed class ClaudeChatModel(AiOptions options, ILogger<ClaudeChatModel> logger, IHttpClientFactory httpClients) : IChatModel
 {
+    /// <summary>Claude istekleri için adlandırılmış HttpClient: hattında log kaydedici (D37) vardır.</summary>
+    public const string HttpClientName = "Claude";
+
+    private AnthropicClient CreateClient() => new() { ApiKey = options.Claude.ApiKey, HttpClient = httpClients.CreateClient(HttpClientName) };
+
     public async Task<ChatTurnResult> CompleteTurnAsync(ChatTurnRequest request, IChatToolExecutor tools, CancellationToken ct)
     {
         var o = options;
-        AnthropicClient client = new() { ApiKey = o.Claude.ApiKey };
+        var client = CreateClient();
 
         List<MessageParam> messages = request.History
             .Select(h => new MessageParam { Role = h.Role == ChatRole.User ? Role.User : Role.Assistant, Content = h.Content })
@@ -97,7 +102,7 @@ public sealed class ClaudeChatModel(AiOptions options, ILogger<ClaudeChatModel> 
     public async Task<ChatJsonResult> CompleteJsonAsync(ChatJsonRequest request, CancellationToken ct)
     {
         var o = options;
-        AnthropicClient client = new() { ApiKey = o.Claude.ApiKey };
+        var client = CreateClient();
         var response = await CreateAsync(client, new MessageCreateParams
         {
             Model = o.Claude.Model,
