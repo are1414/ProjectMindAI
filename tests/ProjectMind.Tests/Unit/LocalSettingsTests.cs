@@ -77,6 +77,91 @@ public class LocalSettingsTests : IDisposable
 
         Assert.Contains("AIza…9876", text);
         Assert.DoesNotContain("SECRET", text);
+        Assert.Contains("AI:Grok:ApiKey = YOK", text);
+    }
+
+    [Fact]
+    public void Saving_one_provider_keeps_other_keys_and_set_active_only_changes_provider()
+    {
+        LocalSettings.Save(_root, AiOptions.GeminiProvider, "AIzaGEMINI", model: null);
+        LocalSettings.Save(_root, "grok", "xai-GROK", "grok-x");   // ad büyük/küçük harf duyarsız
+
+        var json = JsonNode.Parse(File.ReadAllText(LocalFile))!["AI"]!;
+        Assert.Equal("Grok", json["Provider"]!.GetValue<string>());
+        Assert.Equal("AIzaGEMINI", json["Gemini"]!["ApiKey"]!.GetValue<string>());
+        Assert.Equal("xai-GROK", json["Grok"]!["ApiKey"]!.GetValue<string>());
+        Assert.Equal("grok-x", json["Grok"]!["Model"]!.GetValue<string>());
+
+        LocalSettings.SetActiveProvider(_root, AiOptions.GeminiProvider);
+
+        json = JsonNode.Parse(File.ReadAllText(LocalFile))!["AI"]!;
+        Assert.Equal("Gemini", json["Provider"]!.GetValue<string>());
+        Assert.Equal("xai-GROK", json["Grok"]!["ApiKey"]!.GetValue<string>());
+        Assert.Throws<ArgumentException>(() => LocalSettings.SetActiveProvider(_root, "Mock"));
+    }
+
+    [Fact]
+    public void Project_folder_file_wins_over_stale_bin_copy()
+    {
+        // Web SDK derlemede dosyayı bin'e kopyalar; Ayarlar sayfası ise proje klasöründekine yazar.
+        Directory.CreateDirectory(Bin);
+        File.WriteAllText(Path.Combine(Bin, LocalSettings.FileName),
+            """{ "AI": { "Provider": "Gemini", "Gemini": { "ApiKey": "AIzaOLD" } } }""");
+        File.WriteAllText(LocalFile, """{ "AI": { "Provider": "Grok", "Grok": { "ApiKey": "xai-NEW" } } }""");
+        var config = new ConfigurationManager();
+
+        LocalSettings.Register(config, _root, Bin);
+
+        Assert.Equal("Grok", config["AI:Provider"]);
+        Assert.Equal("xai-NEW", config["AI:Grok:ApiKey"]);
+        Assert.Equal("AIzaOLD", config["AI:Gemini:ApiKey"]);   // yalnız bin'de olan anahtar da okunur
+    }
+
+    [Fact]
+    public void Key_statuses_list_every_provider_masked_with_source_and_selection()
+    {
+        File.WriteAllText(LocalFile, """{ "AI": { "Provider": "Grok", "Grok": { "ApiKey": "xai-SECRETGROK1234" } } }""");
+        var config = new ConfigurationManager();
+        LocalSettings.Register(config, _root, Bin);
+        var options = new AiOptions
+        {
+            Provider = "grok",
+            Gemini = new() { Model = "g", ApiKey = "AIzaFROMENV5678" },   // Program.cs ortam değişkeni yedeğini uygulamış
+            Claude = new() { Model = "c" },
+            Grok = new() { Model = "grok-4.7", ApiKey = config["AI:Grok:ApiKey"] }
+        };
+
+        var statuses = LocalSettings.KeyStatuses(options, config,
+            name => name == "GEMINI_API_KEY" ? "AIzaFROMENV5678" : null);
+
+        Assert.Equal(["Gemini", "Claude", "Grok"], statuses.Select(s => s.Provider));
+        var grok = statuses[2];
+        Assert.Equal("xai-…1234 (18 karakter)", grok.MaskedKey);
+        Assert.Equal(LocalSettings.FileName, grok.Source);
+        Assert.True(grok.IsActive);
+        Assert.Equal("grok-4.7", grok.Model);
+
+        var gemini = statuses[0];
+        Assert.Equal("ortam değişkeni GEMINI_API_KEY", gemini.Source);
+        Assert.False(gemini.IsSelected);
+
+        var claude = statuses[1];
+        Assert.False(claude.HasKey);
+        Assert.Null(claude.Source);
+        Assert.False(claude.IsActive);
+        Assert.DoesNotContain(statuses, s => s.MaskedKey?.Contains("SECRET") == true);
+    }
+
+    [Fact]
+    public void Selected_provider_without_key_is_not_active()
+    {
+        var statuses = LocalSettings.KeyStatuses(new AiOptions { Provider = "Claude" }, new ConfigurationManager(), _ => null);
+
+        var claude = Assert.Single(statuses, s => s.IsSelected);
+        Assert.Equal("Claude", claude.Provider);
+        Assert.False(claude.IsActive);
+        Assert.Equal("Mock (API anahtarı okunamadı)", new AiOptions { Provider = "Claude" }.ActiveModelLabel());
+        Assert.Equal("Grok · grok-4.7", new AiOptions { Provider = "GROK", Grok = new() { Model = "grok-4.7", ApiKey = "k" } }.ActiveModelLabel());
     }
 
     public void Dispose()

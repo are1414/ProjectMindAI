@@ -17,14 +17,16 @@ Kodu değiştirmeniz gerekmez; her şey uygulama arayüzünden yapılır.
 2. Uygulama açık: `dotnet run --project src/ProjectMind.Web`.
 3. Demo projesi var olmalı: ana sayfa → **Demo projesini oluştur** (sağlayıcı karşılaştırması demo yoksa kendisi de
    oluşturur). Ölçüm koşucusu demo projesinin bugünkü durumunu/snapshot'ını günceller (Durum sekmesini açmakla aynı).
-4. **Anahtarlar** (sol menü **⚙ Ayarlar**). Ayarlar sayfası her **Kaydet**'te seçilen sağlayıcıyı aktif yapar; diğer
-   sağlayıcının anahtarı dosyada korunur. Bu yüzden:
-   - Sağlayıcı "Anthropic Claude" → anahtar → **Kaydet**.
-   - Sağlayıcı "Google Gemini" → anahtar → **Kaydet** (en son kaydedilen aktif kalır; varsayılan sağlayıcı Gemini).
-   - **Teşhis** kutusunda `AI:Gemini:ApiKey` ve `AI:Claude:ApiKey` değerlerinin ikisinin de "YOK" olmadığını kontrol edin.
+4. **Anahtarlar** (sol menü **⚙ Ayarlar**). Ayarlar sayfası her **Kaydet ve kullan**'da seçilen sağlayıcıyı aktif yapar;
+   diğer sağlayıcıların anahtarları dosyada korunur. Bu yüzden:
+   - Sağlayıcı "Anthropic Claude" → anahtar → **Kaydet ve kullan**; (isteğe bağlı) "xAI Grok" için de aynısı.
+   - Sağlayıcı "Google Gemini" → anahtar → **Kaydet ve kullan** (ya da tabloda Gemini satırında **Bunu kullan**;
+     varsayılan sağlayıcı Gemini).
+   - Üstteki **Kayıtlı API anahtarları** tablosunda karşılaştırılacak her sağlayıcının anahtarının "Tanımlı değil"
+     olmadığını kontrol edin.
    - Model alanı boşsa `appsettings.json` → `AI` varsayılanları kullanılır (Gemini `gemini-3.5-flash`, Claude
-     `claude-opus-5-5`). Daha ucuz bir Claude modeliyle ölçmek isterseniz Model alanına yazın ve rapora model adını
-     not edin. Kullanılan modeller: Gemini `____` · Claude `____`.
+     `claude-opus-5-5`, Grok `grok-4.7`). Daha ucuz bir modelle ölçmek isterseniz Model alanına yazın ve rapora model adını
+     not edin. Kullanılan modeller: Gemini `____` · Claude `____` · Grok `____`.
 5. Ölçüm sırasında demo projesinin sohbetini kullanmayın (koşu kendi geçici sohbet oturumlarını açar ve sonunda siler).
 6. Her CSV'yi indirdikten sonra repo dışında bir klasörde saklayın (ör. `rapor/ekler/olcumler/`), dosya adını
    değiştirmeyin (tarih-saat damgası koşuyu tanımlar).
@@ -88,9 +90,9 @@ geri buluyor: recall (şablon / özgü / tümü) ve precision (alt sınır).
 4. **CSV indir** → `rq4-eksik-is-bulma-yyyyMMdd-HHmm.csv`
    (kolonlar: `experiment, seed, mode, repeat, llm_status, removed_template, recovered_template, recall_template,
    removed_other, recovered_other, recall_other, recall_all, suggestions, matched_suggestions, precision, …`).
-5. **İkinci sağlayıcı için:** **⚙ Ayarlar** → diğer sağlayıcıyı seçin → anahtarını yeniden yapıştırın (Kaydet butonu
-   anahtar alanı boşken pasiftir) → **Kaydet** → "Şu an kullanılan" güncellenince 2–4. adımları tekrarlayın.
-   Bitince varsayılan sağlayıcıya geri dönün.
+5. **Diğer sağlayıcı için:** **⚙ Ayarlar** → tabloda o sağlayıcının satırında **Bunu kullan** (anahtarı yeniden
+   yapıştırmak gerekmez) → "Şu an kullanılan" güncellenince 2–4. adımları tekrarlayın. Bitince varsayılan sağlayıcıya
+   geri dönün.
 
 **Beklenen (kod tasarımından, ölçüm değil):** kural-yalnız satırı deterministiktir; PROGRESS (24)'te demo üzerinde
 şablon recall 1, özgü recall 0 (tanım gereği: şablonda olmayan işi kural bulamaz), toplam 0,5 kaydedildi. Hibrit

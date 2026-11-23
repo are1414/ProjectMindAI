@@ -2,15 +2,19 @@ namespace ProjectMind.Application.Ai;
 
 /// <summary>
 /// appsettings "AI" bölümü. API anahtarları repoya yazılmaz: git'e girmeyen appsettings.Local.json,
-/// user-secrets veya ortam değişkeni (GEMINI_API_KEY / ANTHROPIC_API_KEY) kullanılır.
+/// user-secrets veya ortam değişkeni (GEMINI_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY) kullanılır.
 /// </summary>
 public sealed class AiOptions
 {
     public const string SectionName = "AI";
     public const string GeminiProvider = "Gemini";
     public const string ClaudeProvider = "Claude";
+    public const string GrokProvider = "Grok";
 
-    /// <summary>"Gemini", "Claude" veya "Mock". Seçili sağlayıcının anahtarı yoksa Mock'a düşülür.</summary>
+    /// <summary>Bilinen sağlayıcılar (Ayarlar sayfasındaki sıra).</summary>
+    public static readonly IReadOnlyList<string> ProviderNames = [GeminiProvider, ClaudeProvider, GrokProvider];
+
+    /// <summary>"Gemini", "Claude", "Grok" veya "Mock". Seçili sağlayıcının anahtarı yoksa Mock'a düşülür.</summary>
     public string Provider { get; set; } = GeminiProvider;
     public int MaxTokens { get; set; } = 8000;
     public int MaxToolRounds { get; set; } = 8;
@@ -24,6 +28,7 @@ public sealed class AiOptions
 
     public ProviderOptions Gemini { get; set; } = new() { Model = "gemini-3.5-flash" };
     public ProviderOptions Claude { get; set; } = new() { Model = "claude-opus-5-5" };
+    public ProviderOptions Grok { get; set; } = new() { Model = "grok-4.7" };
 
     /// <summary>Eski yapı ("AI": { "ApiKey": "..." }) — seçili sağlayıcının anahtarı boşsa bu kullanılır.</summary>
     public string? ApiKey { get; set; }
@@ -33,6 +38,41 @@ public sealed class AiOptions
 
     /// <summary>Claude'a özgü: düşünme derinliği (low/medium/high/max).</summary>
     public string ClaudeEffort { get; set; } = "low";
+
+    /// <summary>
+    /// Grok'a özgü: <c>reasoning_effort</c> (grok-4.7: low/medium/high/xhigh; xAI varsayılanı high). Boşsa gönderilmez —
+    /// bu parametreyi desteklemeyen bir Grok modeli seçilirse boş bırakılmalı.
+    /// </summary>
+    public string GrokReasoningEffort { get; set; } = "low";
+
+    /// <summary>Sağlayıcı adına (büyük/küçük harf duyarsız) göre ayar bölümü; bilinmeyen ad ya da Mock için null.</summary>
+    public ProviderOptions? For(string? provider) => Canonical(provider) switch
+    {
+        GeminiProvider => Gemini,
+        ClaudeProvider => Claude,
+        GrokProvider => Grok,
+        _ => null
+    };
+
+    /// <summary>Adın <see cref="ProviderNames"/> içindeki yazımı ("grok" → "Grok"); bilinmiyorsa null.</summary>
+    public static string? Canonical(string? provider) =>
+        ProviderNames.FirstOrDefault(n => string.Equals(n, provider?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Ayar dosyasında anahtar yoksa bakılan standart ortam değişkeni.</summary>
+    public static string? EnvironmentVariableFor(string provider) => Canonical(provider) switch
+    {
+        GeminiProvider => "GEMINI_API_KEY",
+        ClaudeProvider => "ANTHROPIC_API_KEY",
+        GrokProvider => "XAI_API_KEY",
+        _ => null
+    };
+
+    /// <summary>Seçili sağlayıcı bilinen bir sağlayıcıysa ve anahtarı varsa onun adı; değilse null (Mock).</summary>
+    public string? ActiveProvider()
+    {
+        var name = Canonical(Provider);
+        return name is not null && !string.IsNullOrWhiteSpace(For(name)!.ApiKey) ? name : null;
+    }
 }
 
 public sealed class ProviderOptions
@@ -44,14 +84,6 @@ public sealed class ProviderOptions
 public static class AiOptionsExtensions
 {
     /// <summary>Arayüzde gösterilecek etkin sağlayıcı/model ("Gemini · gemini-3.5-flash" ya da "Mock").</summary>
-    public static string ActiveModelLabel(this AiOptions o)
-    {
-        if (string.Equals(o.Provider, AiOptions.GeminiProvider, StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrWhiteSpace(o.Gemini.ApiKey))
-            return $"Gemini · {o.Gemini.Model}";
-        if (string.Equals(o.Provider, AiOptions.ClaudeProvider, StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrWhiteSpace(o.Claude.ApiKey))
-            return $"Claude · {o.Claude.Model}";
-        return "Mock (API anahtarı okunamadı)";
-    }
+    public static string ActiveModelLabel(this AiOptions o) =>
+        o.ActiveProvider() is { } name ? $"{name} · {o.For(name)!.Model}" : "Mock (API anahtarı okunamadı)";
 }

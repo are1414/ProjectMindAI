@@ -25,9 +25,12 @@ dotnet ef database update -p src/ProjectMind.Infrastructure -s src/ProjectMind.W
 dotnet run --project src/ProjectMind.Web
 ```
 
-### AI bağlantısı (Gemini)
+### AI bağlantısı (Gemini, Claude veya Grok)
 
-**En kolay yol:** uygulamayı açın → sol menü **⚙ Ayarlar** → anahtarı yapıştırın → Kaydet. Yeniden başlatmak gerekmez.
+**En kolay yol:** uygulamayı açın → sol menü **⚙ Ayarlar** → sağlayıcıyı seçin → anahtarı yapıştırın → **Kaydet ve kullan**.
+Yeniden başlatmak gerekmez. Ayarlar sayfasının üstündeki tablo üç sağlayıcının anahtarının tanımlı olup olmadığını
+(maskeli: ilk/son 4 karakter), nereden okunduğunu ve modelini gösterir. Kayıtlı bir anahtara geçmek için **Bunu kullan**;
+bir anahtarı kaydetmek diğerlerini silmez.
 
 Elle yapmak isterseniz:
 
@@ -40,7 +43,9 @@ Elle yapmak isterseniz:
 ```
 
 Anahtar yoksa uygulama Mock modda çalışır (AI cevap vermez). Model ve diğer ayarlar `appsettings.json` → `AI` bölümünde
-(`AI:Gemini:Model`). Claude'a geçmek için `"Provider": "Claude"` ve `"Claude": { "ApiKey": "..." }`.
+(`AI:Gemini:Model`). Claude'a geçmek için `"Provider": "Claude"` ve `"Claude": { "ApiKey": "..." }`; xAI Grok için
+`"Provider": "Grok"` ve `"Grok": { "ApiKey": "..." }` (anahtar: https://console.x.ai, varsayılan model `grok-4.7`,
+akıl yürütme derinliği `AI:GrokReasoningEffort` = `low`). Ortam değişkenleri: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`.
 
 ```bash
 dotnet test                                # testler
@@ -78,11 +83,11 @@ Sol menüdeki **📊 Değerlendirme** sayfası (`/evaluation`) araştırma sorul
 
 - **LLM sağlayıcı karşılaştırması** (`/evaluation` → "LLM sağlayıcı karşılaştırması"): sabit görev seti `eval-v1` (proje yorumu,
   iki senaryolu senaryo yorumu, hibrit eksik iş ve salt okunur araç gerektiren 5 sohbet sorusu) demo projesinde, **API anahtarı
-  olan her sağlayıcıyla** (Gemini ve/veya Claude; Mock atlanır) `Evaluation:Repeats` (varsayılan 3) kez çalışır. Gerçek API
+  olan her sağlayıcıyla** (Gemini, Claude, Grok; Mock atlanır) `Evaluation:Repeats` (varsayılan 3) kez çalışır. Gerçek API
   çağrısı yapar, ücretli olabilir; "İptal et" ile durdurulabilir. Hiçbir kart uygulanmaz: sohbette oluşan kartlar otomatik
   reddedilir ve öneri kabul oranına girmez. Sonuç: sağlayıcı × görev için şema geçerlilik, doğrulanamayan sayı, hata oranı,
   süre ve (sağlayıcı bildiriyorsa) token ortalaması + CSV. Ham çağrılar "AI kayıtları CSV"sinde `evaluation_run_id` ile.
-  Her iki anahtarı da ⚙ Ayarlar'a girin (seçili sağlayıcı olması gerekmez).
+  Karşılaştırılacak anahtarların hepsini ⚙ Ayarlar'a girin (seçili sağlayıcı olması gerekmez).
 - **Tohumlanmış eksik iş deneyi (RQ4)** (aynı sayfa, RQ4 bölümü): demo iş listesinden bellekte 4 şablon işi + 4 projeye özgü iş
   çıkarılır (`Evaluation:RecallSeed`), kural-yalnız ve hibrit modun recall/precision'ı ölçülür. Kural kısmı anahtarsız çalışır;
   hibrit kısım ayarlı sağlayıcıyla `Evaluation:RecallRepeats` kez çalışır.

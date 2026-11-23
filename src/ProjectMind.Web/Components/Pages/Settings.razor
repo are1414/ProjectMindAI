@@ -1,6 +1,7 @@
 @page "/settings"
 @implements IDisposable
 @inject Microsoft.Extensions.Options.IOptionsMonitor<AiOptions> AiSettings
+@inject IConfiguration Configuration
 @inject IWebHostEnvironment Env
 
 <PageTitle>Ayarlar · ProjectMind AI</PageTitle>
@@ -14,30 +15,89 @@
             Şu an kullanılan: <strong>@AiSettings.CurrentValue.ActiveModelLabel()</strong>
         </p>
 
-        <label>Sağlayıcı</label>
-        <select @bind="_provider">
-            <option value="@AiOptions.GeminiProvider">Google Gemini</option>
-            <option value="@AiOptions.ClaudeProvider">Anthropic Claude</option>
-        </select>
-
-        <label>API anahtarı</label>
-        <input type="password" @bind="_apiKey" @bind:event="oninput" placeholder="Anahtarı buraya yapıştırın" autocomplete="off" />
-        <small class="muted">
-            Gemini: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ·
-            Claude: <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>
-        </small>
-
-        <label>Model (boş bırakılırsa varsayılan)</label>
-        <input @bind="_model" placeholder="@CurrentModelPlaceholder" />
-
-        <div class="settings-actions">
-            <button class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_apiKey)" @onclick="Save">Kaydet</button>
+        <h3>Kayıtlı API anahtarları</h3>
+        <div class="key-table-wrap">
+            <table class="table table-compact key-table">
+                <thead>
+                    <tr><th>Sağlayıcı</th><th>Anahtar</th><th>Kaynak</th><th>Model</th><th>Durum</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in LocalSettings.KeyStatuses(AiSettings.CurrentValue, Configuration))
+                    {
+                        <tr class="@(s.IsActive ? "key-active" : null)">
+                            <td>@DisplayName(s.Provider)</td>
+                            <td>
+                                @if (s.HasKey)
+                                {
+                                    <code>@s.MaskedKey</code>
+                                }
+                                else
+                                {
+                                    <span class="muted">Tanımlı değil</span>
+                                }
+                            </td>
+                            <td class="small muted">@(s.Source ?? "—")</td>
+                            <td class="small">@s.Model</td>
+                            <td>
+                                @if (s.IsActive)
+                                {
+                                    <span class="status status-done">Kullanılıyor</span>
+                                }
+                                else if (s.HasKey)
+                                {
+                                    <button class="btn btn-sm" @onclick="() => Activate(s.Provider)">Bunu kullan</button>
+                                }
+                                else
+                                {
+                                    @if (s.IsSelected)
+                                    {
+                                        <span class="status status-blocked">Seçili, anahtar yok</span>
+                                    }
+                                    <button class="btn btn-sm" @onclick="() => StartAddAsync(s.Provider)">Anahtar ekle</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
         </div>
+        <p class="muted small">
+            Güvenlik için anahtarın yalnız ilk ve son 4 karakteri gösterilir. Bir sağlayıcıya anahtar kaydetmek ya da
+            "Bunu kullan" demek diğer sağlayıcıların anahtarlarını silmez.
+        </p>
 
         @if (_message is not null)
         {
             <p class="@(_error ? "settings-error" : "settings-ok")">@_message</p>
         }
+    </section>
+
+    <section class="settings-card">
+        <h2>Anahtar ekle / değiştir</h2>
+
+        <label for="ai-provider">Sağlayıcı</label>
+        <select id="ai-provider" @bind="_provider">
+            @foreach (var name in AiOptions.ProviderNames)
+            {
+                <option value="@name">@DisplayName(name)</option>
+            }
+        </select>
+
+        <label for="ai-key">API anahtarı</label>
+        <input id="ai-key" type="password" @ref="_keyInput" @bind="_apiKey" @bind:event="oninput"
+               placeholder="@KeyPlaceholder" autocomplete="off" />
+        <small class="muted">
+            Gemini: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ·
+            Claude: <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> ·
+            Grok: <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a>
+        </small>
+
+        <label for="ai-model">Model (boş bırakılırsa varsayılan)</label>
+        <input id="ai-model" @bind="_model" placeholder="@(AiSettings.CurrentValue.For(_provider)?.Model)" />
+
+        <div class="settings-actions">
+            <button class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_apiKey)" @onclick="Save">Kaydet ve kullan</button>
+        </div>
 
         <p class="muted small">
             Anahtar bu bilgisayarda <code>@LocalSettings.PrimaryPath(Env.ContentRootPath)</code> dosyasına yazılır.
@@ -57,27 +117,63 @@
     private string _model = "";
     private string? _message;
     private bool _error;
+    private ElementReference _keyInput;
     private IDisposable? _subscription;
 
-    private string CurrentModelPlaceholder => _provider == AiOptions.ClaudeProvider
-        ? AiSettings.CurrentValue.Claude.Model
-        : AiSettings.CurrentValue.Gemini.Model;
+    private string KeyPlaceholder => LocalSettings.Mask(AiSettings.CurrentValue.For(_provider)?.ApiKey) is { } current
+        ? $"Kayıtlı: {current} — değiştirmek için yenisini yapıştırın"
+        : "Anahtarı buraya yapıştırın";
+
+    private static string DisplayName(string provider) => provider switch
+    {
+        AiOptions.GeminiProvider => "Google Gemini",
+        AiOptions.ClaudeProvider => "Anthropic Claude",
+        AiOptions.GrokProvider => "xAI Grok",
+        _ => provider
+    };
 
     protected override void OnInitialized()
     {
-        _provider = AiSettings.CurrentValue.Provider;
-        // Dosya değişince ayarlar yeniden yüklenir; ekrandaki "şu an kullanılan" bilgisi güncellensin.
+        _provider = AiOptions.Canonical(AiSettings.CurrentValue.Provider) ?? AiOptions.GeminiProvider;
+        // Dosya değişince ayarlar yeniden yüklenir; ekrandaki "şu an kullanılan" bilgisi ve tablo güncellensin.
         _subscription = AiSettings.OnChange((_, _) => InvokeAsync(StateHasChanged));
     }
 
     private void Save()
     {
+        var name = _provider;
+        Write(() => LocalSettings.Save(Env.ContentRootPath, name, _apiKey, _model),
+            $"{DisplayName(name)} anahtarı kaydedildi ve seçildi. Diğer anahtarlar korunur; birkaç saniye içinde tablo ve " +
+            "'Şu an kullanılan' güncellenecek.");
+        if (!_error)
+        {
+            _apiKey = "";
+            _model = "";
+        }
+    }
+
+    private void Activate(string provider)
+    {
+        Write(() => LocalSettings.SetActiveProvider(Env.ContentRootPath, provider),
+            $"{DisplayName(provider)} seçildi. Birkaç saniye içinde 'Şu an kullanılan' güncellenecek.");
+        if (!_error)
+            _provider = provider;   // alttaki form da seçilen sağlayıcıyı göstersin
+    }
+
+    private async Task StartAddAsync(string provider)
+    {
+        _provider = provider;
+        _message = null;
+        await _keyInput.FocusAsync();
+    }
+
+    private void Write(Action write, string success)
+    {
         try
         {
-            LocalSettings.Save(Env.ContentRootPath, _provider, _apiKey, _model);
-            _apiKey = "";
+            write();
             _error = false;
-            _message = "Kaydedildi. Birkaç saniye içinde üstteki 'Şu an kullanılan' bilgisi güncellenecek; sonra sohbete dönebilirsiniz.";
+            _message = success;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

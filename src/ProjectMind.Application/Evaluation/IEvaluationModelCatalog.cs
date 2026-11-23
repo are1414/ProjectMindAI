@@ -11,7 +11,7 @@ public sealed record EvaluationProvider(string Name, string ModelName, IChatMode
     public bool IsAvailable => Model is { IsConfigured: true };
 }
 
-/// <summary>Ayarlı sağlayıcıların listesi (Infrastructure: anahtarı olan Gemini / Claude). Testlerde sahte modellerle değiştirilir.</summary>
+/// <summary>Ayarlı sağlayıcıların listesi (Infrastructure: anahtarı olan Gemini / Claude / Grok). Testlerde sahte modellerle değiştirilir.</summary>
 public interface IEvaluationModelCatalog
 {
     IReadOnlyList<EvaluationProvider> GetProviders();

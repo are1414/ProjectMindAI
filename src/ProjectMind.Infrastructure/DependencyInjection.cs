@@ -22,6 +22,7 @@ public static class DependencyInjection
         // Ayarlar sayfasından anahtar değişince yeniden başlatmadan geçerli olsun: her kapsamda güncel değer.
         services.AddScoped(sp => sp.GetRequiredService<IOptionsMonitor<AiOptions>>().CurrentValue);
         services.AddHttpClient<GeminiChatModel>(c => c.Timeout = TimeSpan.FromMinutes(2));
+        services.AddHttpClient<GrokChatModel>(c => c.Timeout = TimeSpan.FromMinutes(2));
         services.AddScoped<ClaudeChatModel>();
         services.AddScoped<NotConfiguredChatModel>();
         services.AddScoped<Application.Evaluation.IEvaluationModelCatalog, Ai.EvaluationModelCatalog>();
@@ -30,15 +31,19 @@ public static class DependencyInjection
             // Ölçüm koşucusu bu kapsam için sağlayıcıyı seçtiyse o kullanılır (D31).
             if (sp.GetRequiredService<Application.Evaluation.EvaluationRunContext>().ModelOverride is { } evaluationModel)
                 return evaluationModel;
-            var ai = sp.GetRequiredService<AiOptions>();
-            bool Is(string provider) => string.Equals(ai.Provider, provider, StringComparison.OrdinalIgnoreCase);
-
-            if (Is(AiOptions.GeminiProvider) && !string.IsNullOrWhiteSpace(ai.Gemini.ApiKey))
-                return sp.GetRequiredService<GeminiChatModel>();
-            if (Is(AiOptions.ClaudeProvider) && !string.IsNullOrWhiteSpace(ai.Claude.ApiKey))
-                return sp.GetRequiredService<ClaudeChatModel>();
-            return sp.GetRequiredService<NotConfiguredChatModel>();
+            // Seçili sağlayıcının anahtarı yoksa Mock (D8).
+            return Resolve(sp, sp.GetRequiredService<AiOptions>().ActiveProvider())
+                ?? sp.GetRequiredService<NotConfiguredChatModel>();
         });
         return services;
     }
+
+    /// <summary>Sağlayıcı adına göre somut model; bilinmeyen ad ya da null için null.</summary>
+    internal static IChatModel? Resolve(IServiceProvider sp, string? provider) => AiOptions.Canonical(provider) switch
+    {
+        AiOptions.GeminiProvider => sp.GetRequiredService<GeminiChatModel>(),
+        AiOptions.ClaudeProvider => sp.GetRequiredService<ClaudeChatModel>(),
+        AiOptions.GrokProvider => sp.GetRequiredService<GrokChatModel>(),
+        _ => null
+    };
 }

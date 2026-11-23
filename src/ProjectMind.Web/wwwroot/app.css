@@ -138,6 +138,13 @@ a { color: var(--primary); text-decoration: none; }
 .settings-ok { color: var(--success); }
 .settings-error { color: var(--danger); }
 .settings pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); padding: .75rem; border-radius: 6px; font-size: .8rem; }
+.settings-card h3 { font-size: 1rem; margin: 1.1rem 0 .5rem; }
+.key-table-wrap { overflow-x: auto; }
+.key-table code { font-size: .8rem; white-space: nowrap; }
+.key-table td { vertical-align: middle; }
+.key-table td:last-child { white-space: nowrap; }
+.key-table td:last-child .status { margin-right: .4rem; }
+.key-table tr.key-active td { background: #f3fbf4; }
 .small { font-size: .8rem; }
 .sidebar-settings { margin-top: .5rem; }
 

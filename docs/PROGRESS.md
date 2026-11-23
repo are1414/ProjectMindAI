@@ -4,6 +4,84 @@ Her oturum sonunda en üste yeni kayıt eklenir. Format: yapılanlar · varsayı
 
 ---
 
+## 2026-11-23 (31) — xAI Grok sağlayıcısı ve Ayarlar'da kayıtlı anahtar tablosu
+
+Kapsam: Kullanıcı isteği ("Grok API bağlantısını da ekle; ekli anahtarlar ekrana gelsin, silinmesin, hangileri tanımlı
+göreyim"). Aktif faz (Faz 9) dışında olduğu için PLAN'a ayrı madde olarak eklendi. Faz 9 sağlayıcı karşılaştırmasını
+(D31) üçüncü sağlayıcıyla genişletir. Karar: D35.
+
+- **Doğrulama (uydurmamak için)**: xAI dokümanı okundu (docs.x.ai: models, chat-completions, function-calling,
+  structured-outputs, reasoning, debugging). Bulgular:
+  - Chat Completions "değişmeden" destekleniyor (yeni entegrasyonlara Responses öneriliyor).
+  - `grok-4.7` önerilen model.
+  - Kimlik doğrulama `Authorization: Bearer`.
+  - Araç sonucu `role: "tool"` + `tool_call_id` ile gönderiliyor.
+  - `response_format.json_schema` + `strict` destekleniyor.
+  - `reasoning_effort` (4.7: low/medium/high/xhigh, varsayılan high).
+  - Akıl yürütme token'ları `completion_tokens`'a dahil değil (örnekte total = prompt + completion + reasoning).
+  - Geçersiz anahtar 401.
+- **Infrastructure**:
+  - `GrokChatModel` (`HttpClient`, yeni paket yok): araç döngüsü, JSON şemalı çağrı, geçici hatada tekrar deneme,
+    Türkçe hata mesajları (401/403/404/400), token okuma.
+  - DI'da sağlayıcı seçimi `DependencyInjection.Resolve` ile tek yerde.
+  - `EvaluationModelCatalog` bilinen tüm sağlayıcıları dolaşır (Grok dahil).
+  - Mock cevabı üç sağlayıcıyı ve "Bunu kullan"ı anar.
+- **Application**: `AiOptions`:
+  - `GrokProvider`, `Grok` (model `grok-4.7`), `GrokReasoningEffort` (`low`).
+  - `ProviderNames`, `For(name)`, `Canonical`, `EnvironmentVariableFor` (`XAI_API_KEY`), `ActiveProvider()`.
+  - `ActiveModelLabel` bunlarla sadeleşti.
+- **Web**:
+  - `Program.cs` anahtar yedeklerini (eski `AI:ApiKey`, ortam değişkeni) üç sağlayıcı için döngüyle uygular.
+  - `LocalSettings`: `SetActiveProvider` (yalnız `AI:Provider`), `Mask`, `KeyStatuses`. Anahtarın kaynağı en öncelikli
+    yapılandırma kaynağından okunur: dosya adı (`appsettings.Local.json`, `secrets.json`) / ortam değişkeni / eski ayar.
+  - **Ayarlar sayfası**:
+    - "Kayıtlı API anahtarları" tablosu: sağlayıcı, maskeli anahtar, kaynak, model, durum. Durum "Kullanılıyor",
+      **Bunu kullan** ya da **Anahtar ekle** (formda sağlayıcıyı seçip anahtar alanına odaklanır).
+    - Anahtar alanının ipucu kayıtlı anahtarın maskeli halini gösterir.
+    - Kaydet düğmesi **Kaydet ve kullan** oldu.
+    - Grok anahtar bağlantısı eklendi (console.x.ai).
+- **Bulunan hata (düzeltildi)**: `LocalSettings.Register` adayları proje klasörü → repo kökü → bin sırasıyla ekliyordu.
+  - Sonuç: sonradan eklenen bin klasöründeki **derleme anı kopyası** önceliği alıyordu. Ayarlar sayfasının proje
+    klasörüne yazdığı yeni `Provider`/anahtar, yeniden derlenene kadar bu eski kopyanın değeri tarafından eziliyordu.
+  - Bu makinede bin kopyası 7 Ekim tarihli ve proje klasöründekiyle aynıydı; sorun ancak Ayarlar'dan değişiklik
+    yapılınca ortaya çıkar.
+  - Düzeltme: sıra tersine çevrildi, proje klasöründeki dosya en son eklenir.
+- **Testler (+17)**:
+  - `GrokChatModelTests` (13): araç turu, istek biçimi ve geri gönderilen mesajlar; araç hatası ve bozuk argüman; boş
+    `reasoning_effort` gönderilmez; strict JSON şeması; boş JSON cevabı; tekrar deneme ve kalıcı yoğunluk; 5 HTTP hata
+    mesajı; token okuma; değerlendirme kataloğu.
+  - `LocalSettingsTests` (+4): bir sağlayıcıyı kaydetmek diğer anahtarları korur ve `SetActiveProvider` yalnız seçimi
+    değiştirir; proje klasörü bin kopyasına üstün gelir; anahtar tablosu (maskeli, kaynak, seçim); anahtarsız seçili
+    sağlayıcı aktif değildir.
+- **Test**: `dotnet build` 0 uyarı / 0 hata, `dotnet test` 352/352 yeşil (ayrı `--artifacts-path`).
+  - Uygulama 5201'de açıldı, Ayarlar headless Edge ile denendi (masaüstü ve 390 px). Tablo gerçek dosyadaki Gemini
+    anahtarını maskeli ve "Kullanılıyor" gösterdi; Claude ve Grok "Tanımlı değil".
+  - Ayrı bir geçici klasörde (sahte Grok anahtarı, `--contentRoot`) **Bunu kullan** denendi. Bin kopyası "Gemini" derken
+    Grok'a geçti; dosyada yalnız `Provider` değişti.
+  - **Anahtar ekle** Claude'u seçip anahtar alanına odaklandı. Konsolda/logda hata yok.
+  - Gerçek ayar dosyası değiştirilmedi.
+- **Paket / DB**: yeni paket yok, şema ve migration değişmedi.
+
+**Varsayımlar**:
+- "Ekrana gelsin" = maskeli gösterim (ilk/son 4 karakter + uzunluk). Tam anahtar tarayıcıya gönderilmez (CLAUDE.md §3).
+- "Silinmesin" = bir sağlayıcıyı kaydetmek/seçmek diğer anahtarları silmez. Bu yüzden anahtar kaldırma düğmesi eklenmedi
+  (Fikir Havuzu).
+- Grok için Chat Completions seçildi (Responses API yerine): mevcut sohbet modeline birebir uyuyor ve hâlâ destekleniyor.
+- `reasoning_effort` = `low`: Claude'daki `ClaudeEffort` = `low` ile aynı maliyet tercihi. Bu parametreyi desteklemeyen
+  bir Grok modeli seçilirse `AI:GrokReasoningEffort` boş bırakılmalı.
+- Eski `AI:ApiKey` artık yalnız seçili sağlayıcıya uygulanır. Önceden Provider Gemini değilse (ör. "Mock") Claude'a
+  yazılıyordu.
+
+**Bilinen sorunlar**:
+- Gerçek Grok API'si çağrılmadı (anahtar yok); istek/cevap biçimi dokümana göre sahte HTTP ile test edildi. İlk gerçek
+  sohbette bir araç kartı ve bir AI yorumu denenmeli.
+- 404'te yedek model aranmaz; Ayarlar'dan model adı değiştirilir.
+- Telefon genişliğinde (390 px) kenar çubuğu tüm sayfalarda alanı daraltıyor (önceden var; tablo kendi alanında kayar).
+
+**Sıradaki adım**: Kullanıcı Grok anahtarını Ayarlar'a girip sohbette ve Durum yorumunda denemeli; Faz 9 açık maddeleri.
+
+---
+
 ## 2026-11-23 (30) — AI yorumu geçmişi ve "Son yorumu göster"
 
 Kapsam: Kullanıcı isteği ("butona basınca önceki son yorum gelsin, geçmiş tutulsun, tekrar basınca yeni yorum alsın");

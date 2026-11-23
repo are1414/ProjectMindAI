@@ -124,6 +124,8 @@
   saat dahil) / sil, kişi ekle / düzenle / sil, bağımlılık ekle / kaldır — sohbetsiz, açılır pencere formlarıyla (D33)
 - [x] (Kullanıcı isteği, 2026-11-23) AI yorumu geçmişi: kayıtlı yorum varsa buton önce **Son yorumu göster** (LLM yok),
   sonra **Yeni yorum al**; Durum ve What-if kartında "Yorum geçmişi" listesi, eski veriye göre üretilen yorumda uyarı (D34)
+- [x] (Kullanıcı isteği, 2026-11-23) xAI **Grok** sağlayıcısı (Chat Completions, araç + JSON şema, sağlayıcı karşılaştırmasında
+  da) ve Ayarlar'da kayıtlı anahtar tablosu: maskeli anahtar, kaynak, model, **Bunu kullan** / **Anahtar ekle** (D35)
 
 ### FAZ 10 — Rapor ve sunum
 - [ ] Rapor bölümleri, sunum, demo videosu
@@ -135,7 +137,7 @@
 src/
   ProjectMind.Domain/          Entity, enum (bağımlılıksız)
   ProjectMind.Application/     Servisler, DTO, iş kuralları, hesaplama motorları
-  ProjectMind.Infrastructure/  EF Core (SQL Server), migrations, AI sağlayıcıları (Claude, Mock), ML.NET
+  ProjectMind.Infrastructure/  EF Core (SQL Server), migrations, AI sağlayıcıları (Gemini, Claude, Grok, Mock), ML.NET
   ProjectMind.Web/             Blazor Server bileşenleri (Components/), wwwroot/app.css
 tests/
   ProjectMind.Tests/           Birim + entegrasyon (servis ve form) testleri
@@ -174,3 +176,5 @@ docs/                          Plan, kararlar, ilerleme
 - Görev içi iletişim yükü: aynı işte çalışan kişi sayısı arttıkça verim kaybı katsayısı (Brooks; bugün yok, D32)
 - Eksik iş kontrolünü (kural katmanı) sohbetsiz çalıştıran düğme ve önerileri tek tıkla ekleme (D33)
 - İşler tablosunda Durum hücresinden hızlı durum seçimi (bugün Düzenle penceresinden; D33)
+- Ayarlar'da kayıtlı bir anahtarı kaldırma düğmesi ve "Bağlantıyı dene" (küçük bir test çağrısı) (D35)
+- Grok için Responses API'ye geçiş ve 404'te `/v1/models` ile yedek model arama (bugün Chat Completions, yedek yok; D35)

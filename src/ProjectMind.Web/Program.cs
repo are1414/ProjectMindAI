@@ -32,14 +32,17 @@ builder.Services.PostConfigure<ProjectMind.Application.Ml.MlOptions>(o =>
     o.ModelDirectory = Path.Combine(builder.Environment.ContentRootPath, o.ModelDirectory));
 builder.Services.PostConfigure<AiOptions>(o =>
 {
+    // Sağlayıcının kendi anahtarı yoksa: eski "AI:ApiKey" (yalnız seçili sağlayıcı için), sonra standart ortam değişkeni.
     var legacyKey = string.IsNullOrWhiteSpace(o.ApiKey) ? null : o.ApiKey.Trim();
-    var useGemini = string.Equals(o.Provider, AiOptions.GeminiProvider, StringComparison.OrdinalIgnoreCase);
-    if (string.IsNullOrWhiteSpace(o.Gemini.ApiKey))
-        o.Gemini.ApiKey = (useGemini ? legacyKey : null) ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-    if (string.IsNullOrWhiteSpace(o.Claude.ApiKey))
-        o.Claude.ApiKey = (useGemini ? null : legacyKey) ?? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
-    o.Gemini.ApiKey = o.Gemini.ApiKey?.Trim();
-    o.Claude.ApiKey = o.Claude.ApiKey?.Trim();
+    var selected = AiOptions.Canonical(o.Provider);
+    foreach (var name in AiOptions.ProviderNames)
+    {
+        var provider = o.For(name)!;
+        if (string.IsNullOrWhiteSpace(provider.ApiKey))
+            provider.ApiKey = (name == selected ? legacyKey : null)
+                ?? Environment.GetEnvironmentVariable(AiOptions.EnvironmentVariableFor(name)!);
+        provider.ApiKey = provider.ApiKey?.Trim();
+    }
     o.Diagnostics = $"{LocalSettings.Inspect(contentRoot)}\n{LocalSettings.Describe(o)}";
 });
 

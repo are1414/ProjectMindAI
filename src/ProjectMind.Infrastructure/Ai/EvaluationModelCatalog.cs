@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using ProjectMind.Application.Ai;
 using ProjectMind.Application.Evaluation;
 
@@ -16,12 +15,13 @@ public sealed class EvaluationModelCatalog(IServiceProvider services, AiOptions 
 
     public IReadOnlyList<EvaluationProvider> GetProviders() =>
     [
-        string.IsNullOrWhiteSpace(options.Gemini.ApiKey)
-            ? new EvaluationProvider(AiOptions.GeminiProvider, options.Gemini.Model, null, NoKeyReason)
-            : new EvaluationProvider(AiOptions.GeminiProvider, options.Gemini.Model, services.GetRequiredService<GeminiChatModel>()),
-        string.IsNullOrWhiteSpace(options.Claude.ApiKey)
-            ? new EvaluationProvider(AiOptions.ClaudeProvider, options.Claude.Model, null, NoKeyReason)
-            : new EvaluationProvider(AiOptions.ClaudeProvider, options.Claude.Model, services.GetRequiredService<ClaudeChatModel>()),
+        .. AiOptions.ProviderNames.Select(name =>
+        {
+            var provider = options.For(name)!;
+            return string.IsNullOrWhiteSpace(provider.ApiKey)
+                ? new EvaluationProvider(name, provider.Model, null, NoKeyReason)
+                : new EvaluationProvider(name, provider.Model, DependencyInjection.Resolve(services, name));
+        }),
         new EvaluationProvider(MockName, NotConfiguredChatModel.ModelName, null, MockReason)
     ];
 }
