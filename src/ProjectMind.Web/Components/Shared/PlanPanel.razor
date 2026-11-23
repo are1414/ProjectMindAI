@@ -136,16 +136,23 @@ else
         await LoadAsync();
     }
 
+    // Veri art arda yenilenince yüklemeler üst üste biner; yalnız en son başlayanın sonucu gösterilir (eski plan görünmesin).
+    private int _loadVersion;
+
     private async Task LoadAsync()
     {
+        var version = ++_loadVersion;
         _error = null;
         try
         {
-            _preview = await Scope.RunAsync<ScheduleService, SchedulePreview>(s => s.PreviewAsync(ProjectId, CancellationToken.None));
+            var preview = await Scope.RunAsync<ScheduleService, SchedulePreview>(s => s.PreviewAsync(ProjectId, CancellationToken.None));
+            if (version == _loadVersion)
+                _preview = preview;
         }
         catch (BusinessRuleException ex)
         {
-            _error = ex.Message;
+            if (version == _loadVersion)
+                _error = ex.Message;
         }
     }
 

@@ -224,22 +224,40 @@ else
     private IReadOnlyList<AnalysisCommentResult> _commentHistory = [];
     private bool _commentBusy;
 
+    // Parametreler art arda değişince (ör. kayıttan sonra veri iki kez yenilenince) yüklemeler üst üste biner:
+    // aynı veri için ikinci yükleme başlatılmaz, eski bir yüklemenin sonucu yenisinin üzerine yazılmaz.
+    private int _loadVersion;
+    private bool _loading;
+
     protected override async Task OnParametersSetAsync()
     {
-        if (ReferenceEquals(_loadedFor, Overview) && _status is not null)
+        if (ReferenceEquals(_loadedFor, Overview) && (_status is not null || _loading))
             return;
         _loadedFor = Overview;
+        var version = ++_loadVersion;
+        _loading = true;
         try
         {
-            _status = await Scope.RunAsync<ProjectStatusService, ProjectStatusReport>(s => s.GetAsync(ProjectId, CancellationToken.None));
-            _error = null;
+            var status = await Scope.RunAsync<ProjectStatusService, ProjectStatusReport>(s => s.GetAsync(ProjectId, CancellationToken.None));
             // Kayıtlı yorumlar okunur (LLM çağrılmaz); girdi değişmediyse son yorum kart açılınca gösterilir.
+            var history = await Scope.RunAsync<ProjectCommentService, IReadOnlyList<AnalysisCommentResult>>(c =>
+                c.GetProjectCommentHistoryAsync(status, CancellationToken.None));
+            if (version != _loadVersion)
+                return;
+            _status = status;
+            _error = null;
             _comment = null;
-            await LoadCommentHistoryAsync(_status);
+            _commentHistory = history;
         }
         catch (BusinessRuleException ex)
         {
-            _error = ex.Message;
+            if (version == _loadVersion)
+                _error = ex.Message;
+        }
+        finally
+        {
+            if (version == _loadVersion)
+                _loading = false;
         }
     }
 

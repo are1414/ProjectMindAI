@@ -4,6 +4,73 @@ Her oturum sonunda en üste yeni kayıt eklenir. Format: yapılanlar · varsayı
 
 ---
 
+## 2026-11-23 (32) — Genel hata taraması: form hataları, snapshot yarışı, alt iş döngüsü, Gemini kotası
+
+Kapsam: Kullanıcı isteği ("projede hatalar var, genel tarama yapıp çöz; kişi ekle / alt iş ekle deyince error yazıyor").
+Hata düzeltmesi; aktif faz (Faz 9) dışında PLAN'a ayrı madde. Karar: D36.
+
+- **Yöntem**:
+  - Kullanıcının veritabanı salt okunur incelendi (AI kayıtları, öneri kartları).
+  - Testler veritabanının kopyasında (`ProjectMindAIDb_Copy`, COPY_ONLY yedekten) ayrı portta (5199) yapıldı. Headless
+    Edge ile tüm sayfalar, iki projenin beş sekmesi ve sıfırdan bir projeyle tam elle yönetim akışı denendi.
+  - Sohbet gerçek Gemini ile yalnız kopyada denendi.
+- **Hata 1 — formlarda "Error"**:
+  - `FormActions`/form çağrılarında `Error="Error"` / `Error="_formError"` vardı. Razor'da string parametreye `@`suz
+    değer düz metin geçer. Bu yüzden her form (proje, iş, alt iş, kişi) açılır açılmaz kırmızı "Error" gösteriyordu ve
+    servisin asıl mesajı hiç görünmüyordu.
+  - 6 yerde `@` eklendi. Kullanıcının "error yazıyor" şikâyetinin doğrudan kaynağı buydu.
+- **Hata 2 — yeni projede çökme**:
+  - Formla proje oluşturulunca durum paneli iki kez üst üste yükleniyordu. İkisi de günün snapshot'ını eklemeye çalışınca
+    benzersiz indeks (ProjectId+Date) ihlali oluyor, devre düşüyordu (sarı hata çubuğu). Günün ilk açılışında da olabilir.
+  - `ProjectStatusService.UpsertSnapshotAsync` ekleme reddedilirse var olan kaydı günceller.
+  - `StatusPanel` aynı veri için ikinci yüklemeyi başlatmaz ve eski sonucu yazmaz. `PlanPanel` eski sonucu yazmaz.
+  - `Workspace` oturum ve özeti birlikte atar.
+- **Hata 3 — alt işler üzerinden döngü**:
+  - Örnek: "Geliştirme → Test" varken "Test → Backend API" (Geliştirme'nin alt işi) kabul ediliyordu. Plan, Durum ve
+    What-if üçü birden "Bağımlılıklarda döngü var" hatasına düşüyordu.
+  - `DependencyGraph.HasCycleWhenExpanded` planlamanın açılım kuralıyla kontrol eder. `DependencyService` bu bağımlılığı
+    ve kendi üst/alt işine bağımlılığı reddeder. `WorkItemService` döngü kuracak taşımayı reddeder.
+- **Hata 4 — Gemini "çok yoğun"**:
+  - Asıl neden 429 RESOURCE_EXHAUSTED: ücretsiz katmanda model başına günlük 20 istek. Uygulama bunu "çok yoğun, birkaç
+    dakika sonra deneyin" diye gösteriyor, 2 kez boşuna tekrar deniyordu.
+  - Yedek olarak ücretsiz kotası olmayan `gemini-omni-1.2-flash` seçiliyordu (ordinal sıra).
+  - `GeminiChatModel` değişiklikleri:
+    - kota hatasını ayırır, tekrar denemez;
+    - kotası dolu modeli `retryDelay` boyunca atlar;
+    - yedekleri sürüm sırasıyla birer kez dener (omni / `-latest` hariç, lite sonda, 404 dönen bir daha denenmez);
+    - hepsi başarısızsa kalan süreyle doğru mesajı verir.
+  - Kopyada doğrulandı: kota dolu → 3.8/3.7 yoğun → 2.5 kapalı → `gemini-3.5-flash-lite` cevap verdi ve "örnek kişi ekle"
+    kartı geldi. Lite de yoğunken mesaj "kotanız doldu, ~13 saat sonra yenilenir; yedekler de yoğun" oldu.
+- **Taramada sorunsuz çıkanlar**:
+  - Tüm sayfalar ve sekmeler.
+  - İş, alt iş ve kişi ekleme/düzenleme/silme; hücre içi efor ve atama; Bitti → %100; üst işte efor alanı gizli.
+  - Bağımlılık ekleme/kaldırma, What-if, sohbet kartını uygulama.
+  - Geçersiz girişte uygulama mesajı ("Ad zorunludur.") ve tarayıcı doğrulaması (min/max).
+- **Testler (+14)**:
+  - Gemini: kota tekrar denenmez ve yedekler sırayla; kota bloğu sonraki çağrıda atlanır; kota mesajı (saat, dakika,
+    yedekler yoğun); 429 gövdesi okuma; yedek sırası.
+  - Snapshot yarışı: SaveChanges kesicisiyle belirlenimli taklit; düzeltme olmadan kırmızı olduğu görüldü.
+  - Açılmış grafikte döngü ve aynı dal (birim); bağımlılık ve taşıma reddi (entegrasyon).
+- **Test**: Yalnız bu değişiklikler HEAD üzerinde ayrı bir worktree'de derlendi; aynı klasörde paralel çalışan oturumun
+  yarım dosyaları derlemeyi kırıyordu. `dotnet build` 0 uyarı / 0 hata, `dotnet test` 366/366 yeşil. Formlar ve döngü
+  mesajları o derlemeyle tarayıcıda doğrulandı.
+- **Paket / DB**: yeni paket yok, şema ve migration değişmedi. Yeni ayar: `AI:MaxFallbackModels` (varsayılan 4).
+
+**Varsayımlar**:
+- Bir işin kendi üst/alt işine bağımlılığı anlamsız sayıldı ve reddedilir. Var olan kayıtlara dokunulmaz.
+- Kota mesajındaki süre Google'ın `retryDelay` değerinden gelir; gelmezse 1 dakika varsayılır.
+
+**Bilinen sorunlar**:
+- Gemini ücretsiz katmanda her sohbet mesajı birkaç istek harcar (araç turları). Günlük kota çabuk dolar; kalıcı çözüm
+  faturalandırma ya da başka sağlayıcı.
+- Taramadaki tanı istekleri de kullanıcının kotasından birkaç istek harcadı.
+- Eski verideki olası döngülü bağımlılıklar için hata mesajı hâlâ hangi bağımlılık olduğunu söylemiyor (artık yeni döngü
+  oluşamaz).
+
+**Sıradaki adım**: Uygulamayı Visual Studio'da yeniden başlatıp formları denemek; Faz 9 açık maddeleri.
+
+---
+
 ## 2026-11-23 (31) — xAI Grok sağlayıcısı ve Ayarlar'da kayıtlı anahtar tablosu
 
 Kapsam: Kullanıcı isteği ("Grok API bağlantısını da ekle; ekli anahtarlar ekrana gelsin, silinmesin, hangileri tanımlı

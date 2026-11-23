@@ -70,6 +70,58 @@ public class ProjectStatusServiceTests : ServiceTestBase
         Assert.Equal(new DateOnly(2026, 11, 11), snapshot.MlForecastFinish);
     }
 
+    /// <summary>
+    /// Kaydetmeden hemen önce, başka bir bağlamdan aynı günün snapshot'ını ekler: iki durum hesabının aynı anda çalışıp
+    /// ikisinin de "bugün snapshot yok" görmesini (sayfa verisi art arda yenilendiğinde olan) belirlenimli olarak taklit eder.
+    /// </summary>
+    private sealed class CompetingSnapshotInserter(Microsoft.EntityFrameworkCore.DbContext other, int projectId, DateOnly date)
+        : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public const decimal MarkerScopeHours = 999;
+        public bool Inserted { get; private set; }
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!Inserted && eventData.Context!.ChangeTracker.Entries<ProjectMind.Domain.Entities.ProjectSnapshot>()
+                    .Any(e => e.State == EntityState.Added))
+            {
+                Inserted = true;
+                other.Add(new ProjectMind.Domain.Entities.ProjectSnapshot { ProjectId = projectId, Date = date, ScopeHours = MarkerScopeHours });
+                await other.SaveChangesAsync(cancellationToken);
+            }
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_calculation_that_inserted_todays_snapshot_first_is_updated_instead_of_crashing()
+    {
+        var project = await new ProjectService(Db).CreateAsync(NewProject(), _ct);
+        await new PersonService(Db).CreateAsync(project.Id,
+            new PersonRequest { Name = "Ayşe", Skills = [Skill.Backend], WeeklyCapacityHours = 40, HourlyCost = 100 }, _ct);
+        await new WorkItemService(Db).CreateAsync(project.Id,
+            new WorkItemRequest { Name = "A", RequiredSkill = Skill.Backend, EstimatedHours = 16 }, _ct);
+        var now = new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero);
+        var competing = new CompetingSnapshotInserter(Db, project.Id, DateOnly.FromDateTime(now.DateTime));
+        await using var ctx = NewContext(competing);
+        var clock = new FixedClock(now);
+        var overview = new ProjectMind.Application.Overview.ProjectOverviewService(new ProjectService(ctx), new PersonService(ctx),
+            new WorkItemService(ctx), new ProjectMind.Application.Dependencies.DependencyService(ctx));
+        var service = new ProjectStatusService(ctx, new ProjectMind.Application.Planning.ScheduleService(ctx, overview, clock), clock,
+            Microsoft.Extensions.Options.Options.Create(new HealthOptions()), Predictor);
+
+        var status = await service.GetAsync(project.Id, _ct);
+
+        Assert.True(competing.Inserted);
+        Db.ChangeTracker.Clear();
+        var snapshot = await Db.ProjectSnapshots.SingleAsync(_ct);     // tek kayıt: ikinci ekleme reddedildi, hata yok
+        Assert.Equal(16, snapshot.ScopeHours);                          // var olan kayıt bu hesabın değerleriyle güncellendi
+        Assert.Equal(1, snapshot.TeamSize);
+        Assert.Equal(status.Health.Score, snapshot.HealthScore);
+    }
+
     /// <summary>Proje 2 Kasım Pzt; tek backendci (8 s/gün, 100/saat); A (16 s) → B (40 s). İlk plan: A 2–3, B 4–10 Kasım.</summary>
     private async Task<(int ProjectId, int A, int B)> SeedTwoTasksAsync()
     {

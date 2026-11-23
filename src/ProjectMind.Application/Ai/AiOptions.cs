@@ -20,11 +20,17 @@ public sealed class AiOptions
     public int MaxToolRounds { get; set; } = 8;
     public int MaxHistoryMessages { get; set; } = 20;
 
-    /// <summary>Sağlayıcı geçici olarak yoğunsa (503/429/500) kaç kez daha denensin.</summary>
+    /// <summary>Sağlayıcı geçici olarak yoğunsa (503/500/504) kaç kez daha denensin. Kota hatası (429) tekrar denenmez.</summary>
     public int RetryCount { get; set; } = 2;
 
     /// <summary>İlk tekrar denemeden önceki bekleme; her denemede iki katına çıkar.</summary>
     public int RetryDelayMs { get; set; } = 1500;
+
+    /// <summary>
+    /// Ayarlı model yoğunsa ya da kotası dolduysa bu çağrı için sırayla (birer kez) denenecek en fazla yedek model sayısı
+    /// (yalnız Gemini; yedekler hesaptaki model listesinden bulunur).
+    /// </summary>
+    public int MaxFallbackModels { get; set; } = 4;
 
     public ProviderOptions Gemini { get; set; } = new() { Model = "gemini-3.5-flash" };
     public ProviderOptions Claude { get; set; } = new() { Model = "claude-opus-5-5" };

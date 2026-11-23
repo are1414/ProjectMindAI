@@ -27,6 +27,10 @@ public abstract class ServiceTestBase : IDisposable
 
     protected AppDbContext Db { get; }
 
+    /// <summary>Aynı bellek içi veritabanına bağlı ikinci bir bağlam (eş zamanlı işlem senaryoları için; çağıran kapatır).</summary>
+    protected AppDbContext NewContext(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
+
     protected ProjectOverviewService NewOverviewService() =>
         new(new ProjectService(Db), new PersonService(Db), new WorkItemService(Db), new DependencyService(Db));
 

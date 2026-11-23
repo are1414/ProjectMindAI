@@ -41,7 +41,7 @@ else
 @if (_form is not null)
 {
     <Modal Title="@_formTitle" OnClose="CloseForm">
-        <PersonForm Model="_form" Currency="@Overview.Project.Currency" Error="_formError" Saving="_saving"
+        <PersonForm Model="_form" Currency="@Overview.Project.Currency" Error="@_formError" Saving="_saving"
                     OnSubmit="SaveFormAsync" OnCancel="CloseForm" />
     </Modal>
 }

@@ -27,6 +27,36 @@ public class DependencyGraphTests
     public void Edge_to_unrelated_node_is_not_a_cycle() =>
         Assert.False(DependencyGraph.WouldCreateCycle(Chain, 3, 4));
 
+    // Geliştirme (1) → alt işleri Backend API (2) ve Arayüz (3); Test (4) üst seviyede.
+    private static readonly Dictionary<int, int?> Tree = new() { [1] = null, [2] = 1, [3] = 1, [4] = null };
+
+    [Fact]
+    public void Parent_dependency_is_expanded_to_children_when_looking_for_cycles()
+    {
+        // Geliştirme → Test ve Test → Backend API: ham grafikte döngü yok (2'den çıkan kenar yok),
+        // ama planlama açılımında Backend API → Test → Backend API döngüsü var (taramada bulunan hata).
+        (int, int)[] edges = [(1, 4), (4, 2)];
+        Assert.False(DependencyGraph.WouldCreateCycle([(1, 4)], 4, 2));
+        Assert.True(DependencyGraph.HasCycleWhenExpanded(Tree, edges));
+    }
+
+    [Fact]
+    public void Expanded_graph_without_cycle_is_accepted()
+    {
+        // Geliştirme → Test ve Arayüz → Backend API: açılımda 2 → 4, 3 → 4, 3 → 2; döngü yok.
+        Assert.False(DependencyGraph.HasCycleWhenExpanded(Tree, [(1, 4), (3, 2)]));
+        Assert.False(DependencyGraph.HasCycleWhenExpanded(Tree, []));
+    }
+
+    [Fact]
+    public void Same_branch_detects_parent_and_descendants_only()
+    {
+        Assert.True(DependencyGraph.AreInSameBranch(Tree, 1, 2));
+        Assert.True(DependencyGraph.AreInSameBranch(Tree, 3, 1));
+        Assert.False(DependencyGraph.AreInSameBranch(Tree, 2, 3));   // kardeşler bağımlı olabilir
+        Assert.False(DependencyGraph.AreInSameBranch(Tree, 1, 4));
+    }
+
     [Fact]
     public void Diamond_shape_is_not_a_cycle()
     {

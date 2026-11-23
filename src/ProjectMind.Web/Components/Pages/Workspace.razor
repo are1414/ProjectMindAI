@@ -41,12 +41,15 @@
         }
     }
 
+    /// <summary>Sohbet ve proje özeti birlikte atanır: arada bir çizim "projesi var ama özeti yok" ara durumunu görmesin.</summary>
     private async Task LoadAsync()
     {
-        _session = await Scope.RunAsync<ChatService, ChatSessionResponse>(s => s.GetSessionAsync(SessionId, CancellationToken.None));
-        _overview = _session.ProjectId is { } projectId
+        var session = await Scope.RunAsync<ChatService, ChatSessionResponse>(s => s.GetSessionAsync(SessionId, CancellationToken.None));
+        var overview = session.ProjectId is { } projectId
             ? await Scope.RunAsync<ProjectOverviewService, ProjectOverview>(s => s.GetAsync(projectId, CancellationToken.None))
             : null;
+        _session = session;
+        _overview = overview;
     }
 
     private async Task ReloadAsync()

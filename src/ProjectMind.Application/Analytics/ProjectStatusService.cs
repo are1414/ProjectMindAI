@@ -142,29 +142,50 @@ public sealed class ProjectStatusService(
         decimal scopeHours, int blocked, int teamSize, DelayPrediction? delay, CancellationToken ct)
     {
         var snapshot = await db.ProjectSnapshots.FirstOrDefaultAsync(s => s.ProjectId == projectId && s.Date == today, ct);
+        var isNew = snapshot is null;
         if (snapshot is null)
         {
             snapshot = new ProjectSnapshot { ProjectId = projectId, Date = today };
             db.ProjectSnapshots.Add(snapshot);
         }
+        Fill(snapshot);
 
-        snapshot.BaselineId = baseline?.Id;
-        snapshot.PlannedValue = evm?.PlannedValue ?? 0;
-        snapshot.EarnedValue = evm?.EarnedValue ?? 0;
-        snapshot.ActualCost = evm?.ActualCost ?? 0;
-        snapshot.BudgetAtCompletion = evm?.BudgetAtCompletion ?? 0;
-        snapshot.Spi = evm?.Spi;
-        snapshot.Cpi = evm?.Cpi;
-        snapshot.SpiTime = evm?.SpiTime;
-        snapshot.EstimateAtCompletion = evm?.EstimateAtCompletion;
-        snapshot.ForecastFinish = evm?.ForecastFinish;
-        snapshot.PercentComplete = evm?.PercentComplete ?? 0;
-        snapshot.HealthScore = health.Score;
-        snapshot.ScopeHours = scopeHours;
-        snapshot.BlockedItems = blocked;
-        snapshot.TeamSize = teamSize;
-        snapshot.DelayProbability = delay is null ? null : Math.Round((decimal)delay.Probability, ProbabilityDecimals);
-        snapshot.MlForecastFinish = delay?.ForecastFinish;
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (isNew)
+        {
+            // Aynı proje için aynı anda çalışan başka bir durum hesabı (ör. sayfa verisi art arda yenilendiğinde) bugünün
+            // snapshot'ını önce ekledi; (ProjectId, Date) benzersiz olduğu için bu ekleme reddedildi. Eklenemeyen kayıt
+            // takipten çıkarılır (Added durumdaki kayıtta Remove), var olan kayıt bu hesabın değerleriyle güncellenir.
+            db.ProjectSnapshots.Remove(snapshot);
+            var existing = await db.ProjectSnapshots.FirstOrDefaultAsync(s => s.ProjectId == projectId && s.Date == today, ct);
+            if (existing is null)
+                throw;
+            Fill(existing);
+            await db.SaveChangesAsync(ct);
+        }
+
+        void Fill(ProjectSnapshot s)
+        {
+            s.BaselineId = baseline?.Id;
+            s.PlannedValue = evm?.PlannedValue ?? 0;
+            s.EarnedValue = evm?.EarnedValue ?? 0;
+            s.ActualCost = evm?.ActualCost ?? 0;
+            s.BudgetAtCompletion = evm?.BudgetAtCompletion ?? 0;
+            s.Spi = evm?.Spi;
+            s.Cpi = evm?.Cpi;
+            s.SpiTime = evm?.SpiTime;
+            s.EstimateAtCompletion = evm?.EstimateAtCompletion;
+            s.ForecastFinish = evm?.ForecastFinish;
+            s.PercentComplete = evm?.PercentComplete ?? 0;
+            s.HealthScore = health.Score;
+            s.ScopeHours = scopeHours;
+            s.BlockedItems = blocked;
+            s.TeamSize = teamSize;
+            s.DelayProbability = delay is null ? null : Math.Round((decimal)delay.Probability, ProbabilityDecimals);
+            s.MlForecastFinish = delay?.ForecastFinish;
+        }
     }
 }

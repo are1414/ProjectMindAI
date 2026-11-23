@@ -126,6 +126,9 @@
   sonra **Yeni yorum al**; Durum ve What-if kartında "Yorum geçmişi" listesi, eski veriye göre üretilen yorumda uyarı (D34)
 - [x] (Kullanıcı isteği, 2026-11-23) xAI **Grok** sağlayıcısı (Chat Completions, araç + JSON şema, sağlayıcı karşılaştırmasında
   da) ve Ayarlar'da kayıtlı anahtar tablosu: maskeli anahtar, kaynak, model, **Bunu kullan** / **Anahtar ekle** (D35)
+- [x] (Kullanıcı isteği, 2026-11-23) Genel hata taraması ve düzeltmeler: formlarda hep görünen "Error" satırı (servis hatası
+  görünmüyordu); yeni projede durum hesabının çökmesi (günlük snapshot yarışı); alt işlere açılınca döngü kuran bağımlılık
+  ve taşıma; Gemini kota (429) hatasının "çok yoğun" gösterilmesi ve kotasız yedek modele geçilmesi (D36)
 
 ### FAZ 10 — Rapor ve sunum
 - [ ] Rapor bölümleri, sunum, demo videosu

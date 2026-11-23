@@ -184,7 +184,7 @@ else
 {
     <Modal Title="@_formTitle" OnClose="CloseForm">
         <WorkItemForm Model="_form" Overview="Overview" ItemId="_formItemId" IsParent="_formIsParent"
-                      Error="_formError" Saving="_saving" OnSubmit="SaveFormAsync" OnCancel="CloseForm" />
+                      Error="@_formError" Saving="_saving" OnSubmit="SaveFormAsync" OnCancel="CloseForm" />
     </Modal>
 }
 

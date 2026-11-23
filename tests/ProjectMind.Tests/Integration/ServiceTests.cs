@@ -130,6 +130,36 @@ public class ServiceTests : ServiceTestBase
     }
 
     [Fact]
+    public async Task Dependency_or_move_that_cycles_through_sub_items_is_rejected_so_planning_never_locks()
+    {
+        var project = await _projects.CreateAsync(NewProject(), _ct);
+        var dev = await _workItems.CreateAsync(project.Id, WorkItem("Geliştirme", Skill.Backend, null), _ct);
+        var api = await _workItems.CreateAsync(project.Id, Child("Backend API", dev.Id), _ct);
+        await _workItems.CreateAsync(project.Id, Child("Arayüz", dev.Id), _ct);
+        var test = await _workItems.CreateAsync(project.Id, WorkItem("Test", Skill.Test, null), _ct);
+        var docs = await _workItems.CreateAsync(project.Id, WorkItem("Dokümantasyon", Skill.Documentation, null), _ct);
+        await _dependencies.CreateAsync(project.Id, new DependencyRequest { PredecessorId = dev.Id, SuccessorId = test.Id }, _ct);
+
+        // Test → Backend API: Backend API, Geliştirme'nin parçası ve Geliştirme → Test var → döngü.
+        var cycle = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            _dependencies.CreateAsync(project.Id, new DependencyRequest { PredecessorId = test.Id, SuccessorId = api.Id }, _ct));
+        Assert.Contains("alt işlerine de uygulanır", cycle.Message);
+
+        // Üst iş ile kendi alt işi arasında bağımlılık anlamsız.
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            _dependencies.CreateAsync(project.Id, new DependencyRequest { PredecessorId = dev.Id, SuccessorId = api.Id }, _ct));
+
+        // Test → Dokümantasyon, sonra Dokümantasyon'u Geliştirme'nin altına taşımak: Geliştirme → Test → Dokümantasyon(∈ Geliştirme).
+        await _dependencies.CreateAsync(project.Id, new DependencyRequest { PredecessorId = test.Id, SuccessorId = docs.Id }, _ct);
+        var move = WorkItemRequest.From(docs);
+        move.ParentId = dev.Id;
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _workItems.UpdateAsync(project.Id, docs.Id, move, _ct));
+
+        Assert.Equal(2, (await _dependencies.ListAsync(project.Id, _ct)).Count);
+        Assert.Null((await _workItems.GetAsync(project.Id, docs.Id, _ct)).ParentId);
+    }
+
+    [Fact]
     public async Task Parent_from_another_project_is_rejected_and_project_delete_handles_hierarchy()
     {
         var p1 = await _projects.CreateAsync(NewProject(), _ct);

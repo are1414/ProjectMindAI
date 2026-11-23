@@ -206,6 +206,136 @@ public class GeminiChatModelTests
         Assert.Contains("çok yoğun", ex.Message);
     }
 
+    // Google'ın gerçek 429 cevabının kısaltılmışı: ücretsiz katman günlük istek sınırı, kota asıl modele (alias) sayılıyor.
+    private const string DailyQuota = """
+        {"error":{"code":429,"message":"You exceeded your current quota","status":"RESOURCE_EXHAUSTED","details":[
+          {"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[
+            {"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","quotaDimensions":{"model":"gemini-test-target","location":"global"},"quotaValue":"20"}]},
+          {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"45263s"}]}}
+        """;
+
+    [Fact]
+    public async Task Quota_error_is_not_retried_and_next_suitable_models_are_tried_once_each()
+    {
+        const string models = """
+            {"models":[
+              {"name":"models/gemini-test","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-omni-9-flash","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-flash-latest","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-8-flash-lite","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-9-flash","supportedGenerationMethods":["generateContent"]}]}
+            """;
+        var handler = new FakeHandler(
+            (HttpStatusCode.TooManyRequests, DailyQuota),       // ayarlı model: tekrar denenmez
+            (HttpStatusCode.OK, models),
+            (HttpStatusCode.ServiceUnavailable, Overloaded),    // en yeni tam sürüm yoğun: tekrar denenmez, sıradaki
+            (HttpStatusCode.OK, TextResponse));                 // lite
+
+        var result = await Model(handler).CompleteTurnAsync(Request(), new RecordingExecutor(), CancellationToken.None);
+
+        Assert.Equal("gemini-8-flash-lite", result.Model);
+        Assert.Equal(4, handler.Requests.Count);
+        Assert.EndsWith("models/gemini-9-flash:generateContent", handler.Requests[2].Url);
+        Assert.EndsWith("models/gemini-8-flash-lite:generateContent", handler.Requests[3].Url);
+        Assert.DoesNotContain(handler.Requests, r => r.Url.Contains("omni") || r.Url.Contains("latest"));
+    }
+
+    [Fact]
+    public async Task Model_with_exhausted_quota_is_skipped_until_quota_resets()
+    {
+        const string models = """
+            {"models":[{"name":"models/gemini-8-flash-lite","supportedGenerationMethods":["generateContent"]}]}
+            """;
+        var handler = new FakeHandler(
+            (HttpStatusCode.TooManyRequests, DailyQuota), (HttpStatusCode.OK, models), (HttpStatusCode.OK, TextResponse),
+            (HttpStatusCode.OK, models), (HttpStatusCode.OK, TextResponse));
+        var model = Model(handler);
+
+        await model.CompleteTurnAsync(Request(), new RecordingExecutor(), CancellationToken.None);
+        var second = await model.CompleteJsonAsync(JsonRequest(), CancellationToken.None);
+
+        Assert.Equal("gemini-8-flash-lite", second.Model);
+        Assert.Single(handler.Requests, r => r.Url.EndsWith("models/gemini-test:generateContent"));   // yalnız ilk çağrıda
+        Assert.Equal(5, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Quota_error_without_alternative_explains_quota_instead_of_overload()
+    {
+        var handler = new FakeHandler((HttpStatusCode.TooManyRequests, DailyQuota), (HttpStatusCode.OK, """{"models":[]}"""));
+
+        var ex = await Assert.ThrowsAsync<ChatModelException>(() =>
+            Model(handler).CompleteTurnAsync(Request(), new RecordingExecutor(), CancellationToken.None));
+
+        Assert.Contains("ücretsiz katman kotanız doldu", ex.Message);
+        Assert.Contains("13 saat", ex.Message);              // 45263 sn = 12,6 saat → yukarı yuvarlanır
+        Assert.DoesNotContain("yoğun)", ex.Message);
+        Assert.Equal(2, handler.Requests.Count);             // 429 tekrar denenmedi
+    }
+
+    [Fact]
+    public async Task Busy_alternatives_are_mentioned_and_retired_alternative_is_not_tried_again()
+    {
+        const string models = """
+            {"models":[
+              {"name":"models/gemini-9-flash","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-8-flash-lite","supportedGenerationMethods":["generateContent"]}]}
+            """;
+        var handler = new FakeHandler(
+            (HttpStatusCode.TooManyRequests, DailyQuota), (HttpStatusCode.OK, models),
+            (HttpStatusCode.NotFound, """{"error":{"code":404}}"""), (HttpStatusCode.ServiceUnavailable, Overloaded),
+            (HttpStatusCode.OK, models), (HttpStatusCode.OK, TextResponse));
+        var model = Model(handler);
+
+        var ex = await Assert.ThrowsAsync<ChatModelException>(() =>
+            model.CompleteTurnAsync(Request(), new RecordingExecutor(), CancellationToken.None));
+        var second = await model.CompleteTurnAsync(Request(), new RecordingExecutor(), CancellationToken.None);
+
+        Assert.Contains("kotanız doldu", ex.Message);
+        Assert.Contains("Yedek Gemini modelleri de şu an yoğun", ex.Message);
+        Assert.Equal("gemini-8-flash-lite", second.Model);
+        Assert.Single(handler.Requests, r => r.Url.EndsWith("models/gemini-9-flash:generateContent"));   // 404 sonrası atlandı
+        Assert.Equal(6, handler.Requests.Count);
+    }
+
+    [Fact]
+    public void Quota_error_body_is_parsed()
+    {
+        var (retryAfter, freeTier, models) = GeminiChatModel.ParseQuotaError(DailyQuota);
+
+        Assert.Equal(TimeSpan.FromSeconds(45263), retryAfter);
+        Assert.True(freeTier);
+        Assert.Equal(["gemini-test-target"], models);
+        Assert.Null(GeminiChatModel.ParseQuotaError("not json").RetryAfter);
+        Assert.False(GeminiChatModel.ParseQuotaError("{}").FreeTier);
+    }
+
+    [Theory]
+    [InlineData(5400, "2 saat")]          // 1,5 saat → 2
+    [InlineData(150, "3 dakika")]         // 2,5 dakika → 3
+    [InlineData(20, "Biraz sonra")]
+    public void Quota_message_shows_remaining_time_rounded_up(int seconds, string expected)
+    {
+        var now = new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero);
+        var message = GeminiChatModel.QuotaMessage(new GeminiChatModel.QuotaBlockInfo(now.AddSeconds(seconds), FreeTier: false), now);
+
+        Assert.Contains(expected, message);
+        Assert.StartsWith("Gemini API kotanız doldu", message);
+    }
+
+    [Fact]
+    public void Fallback_models_are_ordered_by_numeric_version_with_lite_last_and_unsuitable_ones_removed()
+    {
+        string[] names =
+        [
+            "gemini-3.8-flash", "gemini-3.10-flash", "gemini-3.5-flash-lite", "gemini-omni-1.2-flash", "gemini-flash-latest",
+            "gemini-3.9-flash-image", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-4-pro", "gemini-3.8-flash-tts"
+        ];
+
+        Assert.Equal(["gemini-3.10-flash", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"],
+            GeminiChatModel.OrderFallbackModels(names));
+    }
+
     [Fact]
     public async Task Invalid_key_becomes_friendly_error()
     {

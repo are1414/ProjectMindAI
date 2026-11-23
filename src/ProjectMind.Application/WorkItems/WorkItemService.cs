@@ -155,6 +155,20 @@ public sealed class WorkItemService(IAppDbContext db, TimeProvider? clock = null
                 throw new BusinessRuleException("Üst iş bu projeye ait değil.");
             if (itemId is { } self && WorkItemTree.SubtreeIds(parents, self).Contains(parentId))
                 throw new BusinessRuleException("Bir iş kendisinin veya kendi alt işinin altına taşınamaz.");
+
+            // Taşıma bağımlılıkların alt işlere açılışını değiştirir; yeni yerinde döngü oluşuyorsa plan kilitlenirdi.
+            if (itemId is { } moved && parents.TryGetValue(moved, out var currentParent) && currentParent != parentId)
+            {
+                parents[moved] = parentId;
+                var edges = await db.WorkItemDependencies.AsNoTracking()
+                    .Where(d => d.ProjectId == projectId)
+                    .Select(d => new { d.PredecessorId, d.SuccessorId })
+                    .ToListAsync(ct);
+                if (Dependencies.DependencyGraph.HasCycleWhenExpanded(parents, edges.Select(e => (e.PredecessorId, e.SuccessorId))))
+                    throw new BusinessRuleException(
+                        "Bu taşıma bağımlılıklarda döngü oluşturur (üst işin bağımlılıkları alt işlerine de uygulanır). " +
+                        "Önce ilgili bağımlılığı kaldırın.");
+            }
         }
 
         if (!SkillRules.IsSingle(request.RequiredSkill))

@@ -35,9 +35,19 @@ public sealed class DependencyService(IAppDbContext db)
         if (edges.Any(e => e.PredecessorId == request.PredecessorId && e.SuccessorId == request.SuccessorId))
             throw new BusinessRuleException("Bu bağımlılık zaten tanımlı.");
 
-        if (DependencyGraph.WouldCreateCycle(
-                edges.Select(e => (e.PredecessorId, e.SuccessorId)), request.PredecessorId, request.SuccessorId))
+        var pairs = edges.Select(e => (e.PredecessorId, e.SuccessorId)).ToList();
+        if (DependencyGraph.WouldCreateCycle(pairs, request.PredecessorId, request.SuccessorId))
             throw new BusinessRuleException("Bu bağımlılık döngü oluşturur.");
+
+        // Planlama üst işin bağımlılıklarını alt işlerine açar; bu açılımda oluşan döngü de planı kilitler.
+        var parentOf = await db.WorkItems.AsNoTracking()
+            .Where(w => w.ProjectId == projectId)
+            .ToDictionaryAsync(w => w.Id, w => w.ParentId, ct);
+        if (DependencyGraph.AreInSameBranch(parentOf, request.PredecessorId, request.SuccessorId))
+            throw new BusinessRuleException("Bir iş kendi üst işine veya alt işine bağımlı olamaz (alt işler üst işin parçasıdır).");
+        if (DependencyGraph.HasCycleWhenExpanded(parentOf, [.. pairs, (request.PredecessorId, request.SuccessorId)]))
+            throw new BusinessRuleException(
+                "Bu bağımlılık döngü oluşturur: üst işlerin bağımlılıkları alt işlerine de uygulanır ve iş zinciri kendine geri döner.");
 
         var dependency = new WorkItemDependency
         {
