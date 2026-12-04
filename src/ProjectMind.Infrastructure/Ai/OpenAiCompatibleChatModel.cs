@@ -12,7 +12,7 @@ namespace ProjectMind.Infrastructure.Ai;
 
 /// <summary>
 /// OpenAI uyumlu Chat Completions REST API'si (<c>POST {BaseUrl}chat/completions</c>, Bearer anahtar) için ortak sohbet
-/// modeli: xAI Grok (D35) ve Groq (D38). Durumsuzdur: her istekte tüm mesajlar gönderilir. Model <c>tool_calls</c>
+/// modeli: Groq (D38). Durumsuzdur: her istekte tüm mesajlar gönderilir. Model <c>tool_calls</c>
 /// döndükçe araçlar executor ile çalıştırılır, sonuç <c>role: "tool"</c> mesajıyla geri gönderilir; model metinle bitirene
 /// kadar döner. Yeni paket gerekmez.
 /// </summary>
@@ -23,10 +23,10 @@ public abstract class OpenAiCompatibleChatModel(HttpClient http, AiOptions optio
     /// <summary>Sağlayıcı adı (<see cref="AiOptions.ProviderNames"/>).</summary>
     protected abstract string ProviderName { get; }
 
-    /// <summary>Kullanıcı mesajlarındaki ad (ör. "Grok (xAI)").</summary>
+    /// <summary>Kullanıcı mesajlarındaki ad (ör. "Groq").</summary>
     protected abstract string DisplayName { get; }
 
-    /// <summary>"/" ile biten API kökü (ör. https://api.x.ai/v1/).</summary>
+    /// <summary>"/" ile biten API kökü (ör. https://api.groq.com/openai/v1/).</summary>
     protected abstract string BaseUrl { get; }
 
     protected abstract ProviderOptions Settings { get; }
@@ -140,9 +140,10 @@ public abstract class OpenAiCompatibleChatModel(HttpClient http, AiOptions optio
     }
 
     /// <summary>
-    /// Chat Completions <c>usage</c>: giriş = prompt_tokens, çıkış = total_tokens − prompt_tokens. xAI'de akıl yürütme
-    /// token'ları (completion_tokens_details.reasoning_tokens) completion_tokens'a dahil değildir ama total'e ve faturaya
-    /// girer; bu fark her iki gösterimde de doğru sonucu verir. total yoksa completion + reasoning. Alan yoksa null.
+    /// Chat Completions <c>usage</c>: giriş = prompt_tokens, çıkış = total_tokens − prompt_tokens. Bazı OpenAI uyumlu
+    /// sağlayıcılarda akıl yürütme token'ları (completion_tokens_details.reasoning_tokens) completion_tokens'a dahil değildir
+    /// ama total'e ve faturaya girer; bu fark her iki gösterimde de doğru sonucu verir. total yoksa completion + reasoning.
+    /// Alan yoksa null.
     /// </summary>
     public static ChatUsage? ReadUsage(JsonNode? response)
     {
@@ -206,7 +207,7 @@ public abstract class OpenAiCompatibleChatModel(HttpClient http, AiOptions optio
 
     private async Task<JsonNode> SendAsync(JsonObject body, CancellationToken ct)
     {
-        // Anahtar başka bir sağlayıcıya aitse (ör. Grok satırında "gsk_" Groq anahtarı) istek gönderilmez: sonuç zaten
+        // Anahtar başka bir sağlayıcıya aitse (ör. Groq satırında "sk-ant-" Claude anahtarı) istek gönderilmez: sonuç zaten
         // "anahtar geçersiz" olurdu, asıl neden görünmezdi.
         if (AiOptions.ProviderForKey(Settings.ApiKey) is { } owner && owner != ProviderName)
         {

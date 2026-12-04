@@ -4,6 +4,45 @@ Her oturum sonunda en üste yeni kayıt eklenir. Format: yapılanlar · varsayı
 
 ---
 
+## 2026-11-23 (34) — xAI Grok kaldırıldı; AI ajanları commit atmıyor
+
+Kapsam: Kullanıcı istekleri. (1) "xAI Grok kaldır, son eklediğimiz (Groq) doğru çalışıyor." (2) "Otomatik commit atmayı
+kaldır, ben commit atacağım." Aktif faz (Faz 9) dışında, PLAN'a ayrı madde. Karar: D39 (D35 ve D38'in Grok kısımları
+üstü çizildi).
+
+- **Grok kaldırıldı**:
+  - `GrokChatModel` silindi. `AiOptions`'tan `GrokProvider`, `Grok` bölümü, `GrokReasoningEffort`, `XAI_API_KEY` ve
+    `xai-` ön eki tanıma çıkarıldı.
+  - DI kaydı, log eşlemesi (`api.x.ai`), cevap özetleyici, Ayarlar sayfası (satır, bağlantı, görünen ad),
+    `appsettings.json` ve kod açıklamaları güncellendi.
+  - Ortak `OpenAiCompatibleChatModel` tabanı kaldı; Groq kullanıyor.
+- **Testler**:
+  - Grok üzerinden yazılmış taban testleri `OpenAiCompatibleChatModelTests` adıyla Groq'a çevrildi (araç döngüsü, JSON
+    şeması, tekrar deneme, hata mesajları, katalog).
+  - Anahtar sahibi ve "satırına taşı" testleri, Groq satırına kaydedilmiş Claude anahtarıyla yeniden kuruldu.
+  - LocalSettings ve log testleri Groq örneğine geçti.
+  - Grok'a özgü 1 test silindi. "Grok seçili kalmışsa Mock'a düşer" kontrolü eklendi.
+- **Commit kuralı**:
+  - CLAUDE.md §5'te "commit edildi" maddesi "commit atılmadı; commit'i kullanıcı atar" oldu. §6 raporuna "önerilen
+    commit mesajı" eklendi.
+  - `pm-developer` ajanından ve `ekip-turu` becerisinden commit/push adımları çıkarıldı.
+  - `.claude/settings.local.json`'dan `Bash(git commit *)` izni kaldırıldı; commit denemesi artık onay ister.
+  - Paralel çalışan oturum da bilgilendirildi.
+- **Test**: `dotnet build` 0 uyarı / 0 hata, `dotnet test` 401/401 yeşil (önceden 402; Grok'a özgü 1 test silindi).
+- **Paket / DB**: yeni paket yok, şema ve migration değişmedi.
+
+**Varsayımlar**:
+- "Son eklediğimiz" = Groq.
+- Kullanıcının `appsettings.Local.json` dosyasındaki eski `Grok` bölümüne dokunulmadı; uygulama onu yok sayar.
+
+**Bilinen sorunlar**:
+- `"Provider": "Grok"` kalmış eski bir ayar dosyası Mock'a düşer. Bu kullanıcıda Groq seçili.
+- Groq satırına bir `xai-` anahtarı girilirse artık önceden yakalanmaz; Groq "anahtar geçersiz" der.
+
+**Sıradaki adım**: Değişiklikleri kullanıcının commit etmesi; uygulamayı yeniden başlatıp Ayarlar'ı kontrol etmek.
+
+---
+
 ## 2026-11-23 (33) — Log kayıtları sayfası ve Groq sağlayıcısı
 
 Kapsam: Kullanıcı istekleri. (1) "Log tablosu aç, gelen hataları ve AI'dan gelen cevabı yaz, neden cevap dönmediğini

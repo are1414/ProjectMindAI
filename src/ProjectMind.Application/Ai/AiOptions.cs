@@ -2,22 +2,21 @@ namespace ProjectMind.Application.Ai;
 
 /// <summary>
 /// appsettings "AI" bölümü. API anahtarları repoya yazılmaz: git'e girmeyen appsettings.Local.json,
-/// user-secrets veya ortam değişkeni (GEMINI_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY / GROQ_API_KEY) kullanılır.
+/// user-secrets veya ortam değişkeni (GEMINI_API_KEY / ANTHROPIC_API_KEY / GROQ_API_KEY) kullanılır.
 /// </summary>
 public sealed class AiOptions
 {
     public const string SectionName = "AI";
     public const string GeminiProvider = "Gemini";
     public const string ClaudeProvider = "Claude";
-    public const string GrokProvider = "Grok";
 
-    /// <summary>Groq (groq.com) — xAI Grok ile karıştırılmamalı.</summary>
+    /// <summary>Groq (groq.com) — xAI'nin Grok'u ile karıştırılmamalı (Grok desteklenmez, D39).</summary>
     public const string GroqProvider = "Groq";
 
     /// <summary>Bilinen sağlayıcılar (Ayarlar sayfasındaki sıra).</summary>
-    public static readonly IReadOnlyList<string> ProviderNames = [GeminiProvider, ClaudeProvider, GrokProvider, GroqProvider];
+    public static readonly IReadOnlyList<string> ProviderNames = [GeminiProvider, ClaudeProvider, GroqProvider];
 
-    /// <summary>"Gemini", "Claude", "Grok", "Groq" veya "Mock". Seçili sağlayıcının anahtarı yoksa Mock'a düşülür.</summary>
+    /// <summary>"Gemini", "Claude", "Groq" veya "Mock". Seçili sağlayıcının anahtarı yoksa Mock'a düşülür.</summary>
     public string Provider { get; set; } = GeminiProvider;
     public int MaxTokens { get; set; } = 8000;
     public int MaxToolRounds { get; set; } = 8;
@@ -37,7 +36,6 @@ public sealed class AiOptions
 
     public ProviderOptions Gemini { get; set; } = new() { Model = "gemini-3.5-flash" };
     public ProviderOptions Claude { get; set; } = new() { Model = "claude-opus-5-5" };
-    public ProviderOptions Grok { get; set; } = new() { Model = "grok-4.7" };
     public ProviderOptions Groq { get; set; } = new() { Model = "openai/gpt-oss-120b" };
 
     /// <summary>Eski yapı ("AI": { "ApiKey": "..." }) — seçili sağlayıcının anahtarı boşsa bu kullanılır.</summary>
@@ -50,12 +48,6 @@ public sealed class AiOptions
     public string ClaudeEffort { get; set; } = "low";
 
     /// <summary>
-    /// Grok'a özgü: <c>reasoning_effort</c> (grok-4.7: low/medium/high/xhigh; xAI varsayılanı high). Boşsa gönderilmez —
-    /// bu parametreyi desteklemeyen bir Grok modeli seçilirse boş bırakılmalı.
-    /// </summary>
-    public string GrokReasoningEffort { get; set; } = "low";
-
-    /// <summary>
     /// Groq'a özgü: <c>reasoning_effort</c> (gpt-oss: low/medium/high; Groq varsayılanı medium). Boşsa gönderilmez —
     /// akıl yürütme ayarı olmayan bir Groq modeli (ör. Llama) seçilirse boş bırakılmalı, yoksa Groq 400 döner.
     /// </summary>
@@ -66,12 +58,11 @@ public sealed class AiOptions
     {
         GeminiProvider => Gemini,
         ClaudeProvider => Claude,
-        GrokProvider => Grok,
         GroqProvider => Groq,
         _ => null
     };
 
-    /// <summary>Adın <see cref="ProviderNames"/> içindeki yazımı ("grok" → "Grok"); bilinmiyorsa null.</summary>
+    /// <summary>Adın <see cref="ProviderNames"/> içindeki yazımı ("groq" → "Groq"); bilinmiyorsa null.</summary>
     public static string? Canonical(string? provider) =>
         ProviderNames.FirstOrDefault(n => string.Equals(n, provider?.Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -80,19 +71,17 @@ public sealed class AiOptions
     {
         GeminiProvider => "GEMINI_API_KEY",
         ClaudeProvider => "ANTHROPIC_API_KEY",
-        GrokProvider => "XAI_API_KEY",
         GroqProvider => "GROQ_API_KEY",
         _ => null
     };
 
     /// <summary>
-    /// Anahtarın ön ekinden belli olan sağlayıcı: "xai-" Grok, "gsk_" Groq, "sk-ant-" Claude; tanınmazsa null.
-    /// Ayarlar'da anahtarın yanlış sağlayıcıya kaydedilmesini yakalamak için (ör. Groq anahtarı Grok satırına).
+    /// Anahtarın ön ekinden belli olan sağlayıcı: "gsk_" Groq, "sk-ant-" Claude; tanınmazsa null.
+    /// Ayarlar'da anahtarın yanlış sağlayıcıya kaydedilmesini yakalamak için (ör. Claude anahtarı Groq satırına).
     /// </summary>
     public static string? ProviderForKey(string? key)
     {
         var k = key?.Trim() ?? "";
-        if (k.StartsWith("xai-", StringComparison.Ordinal)) return GrokProvider;
         if (k.StartsWith("gsk_", StringComparison.Ordinal)) return GroqProvider;
         if (k.StartsWith("sk-ant-", StringComparison.Ordinal)) return ClaudeProvider;
         return null;

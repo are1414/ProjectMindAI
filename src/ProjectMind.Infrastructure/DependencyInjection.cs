@@ -31,7 +31,6 @@ public static class DependencyInjection
         // Ayarlar sayfasından anahtar değişince yeniden başlatmadan geçerli olsun: her kapsamda güncel değer.
         services.AddScoped(sp => sp.GetRequiredService<IOptionsMonitor<AiOptions>>().CurrentValue);
         services.AddHttpClient<GeminiChatModel>(c => c.Timeout = TimeSpan.FromMinutes(2)).AddHttpMessageHandler<AiHttpLogHandler>();
-        services.AddHttpClient<GrokChatModel>(c => c.Timeout = TimeSpan.FromMinutes(2)).AddHttpMessageHandler<AiHttpLogHandler>();
         services.AddHttpClient<GroqChatModel>(c => c.Timeout = TimeSpan.FromMinutes(2)).AddHttpMessageHandler<AiHttpLogHandler>();
         // Claude SDK'sı kendi zaman aşımını uygular; HttpClient'ınki sınırsız olmalı (SDK belgesi).
         services.AddHttpClient(ClaudeChatModel.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
@@ -56,7 +55,6 @@ public static class DependencyInjection
     {
         AiOptions.GeminiProvider => sp.GetRequiredService<GeminiChatModel>(),
         AiOptions.ClaudeProvider => sp.GetRequiredService<ClaudeChatModel>(),
-        AiOptions.GrokProvider => sp.GetRequiredService<GrokChatModel>(),
         AiOptions.GroqProvider => sp.GetRequiredService<GroqChatModel>(),
         _ => null
     };

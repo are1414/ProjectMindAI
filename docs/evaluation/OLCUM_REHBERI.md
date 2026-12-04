@@ -19,14 +19,14 @@ Kodu değiştirmeniz gerekmez; her şey uygulama arayüzünden yapılır.
    oluşturur). Ölçüm koşucusu demo projesinin bugünkü durumunu/snapshot'ını günceller (Durum sekmesini açmakla aynı).
 4. **Anahtarlar** (sol menü **⚙ Ayarlar**). Ayarlar sayfası her **Kaydet ve kullan**'da seçilen sağlayıcıyı aktif yapar;
    diğer sağlayıcıların anahtarları dosyada korunur. Bu yüzden:
-   - Sağlayıcı "Anthropic Claude" → anahtar → **Kaydet ve kullan**; (isteğe bağlı) "xAI Grok" için de aynısı.
+   - Sağlayıcı "Anthropic Claude" → anahtar → **Kaydet ve kullan**; (isteğe bağlı) "Groq" için de aynısı.
    - Sağlayıcı "Google Gemini" → anahtar → **Kaydet ve kullan** (ya da tabloda Gemini satırında **Bunu kullan**;
      varsayılan sağlayıcı Gemini).
    - Üstteki **Kayıtlı API anahtarları** tablosunda karşılaştırılacak her sağlayıcının anahtarının "Tanımlı değil"
      olmadığını kontrol edin.
    - Model alanı boşsa `appsettings.json` → `AI` varsayılanları kullanılır (Gemini `gemini-3.5-flash`, Claude
-     `claude-opus-5-5`, Grok `grok-4.7`). Daha ucuz bir modelle ölçmek isterseniz Model alanına yazın ve rapora model adını
-     not edin. Kullanılan modeller: Gemini `____` · Claude `____` · Grok `____`.
+     `claude-opus-5-5`, Groq `openai/gpt-oss-120b`). Daha ucuz bir modelle ölçmek isterseniz Model alanına yazın ve rapora
+     model adını not edin. Kullanılan modeller: Gemini `____` · Claude `____` · Groq `____`.
 5. Ölçüm sırasında demo projesinin sohbetini kullanmayın (koşu kendi geçici sohbet oturumlarını açar ve sonunda siler).
 6. Her CSV'yi indirdikten sonra repo dışında bir klasörde saklayın (ör. `rapor/ekler/olcumler/`), dosya adını
    değiştirmeyin (tarih-saat damgası koşuyu tanımlar).

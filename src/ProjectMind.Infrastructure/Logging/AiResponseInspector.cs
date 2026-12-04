@@ -12,7 +12,7 @@ public sealed record AiResponseSummary(string Summary, bool Suspicious, string? 
 
 /// <summary>
 /// Sağlayıcıya göre ham cevabı okur (D37): Gemini <c>candidates[0].finishReason</c> / <c>promptFeedback.blockReason</c>,
-/// Claude <c>stop_reason</c>, OpenAI uyumlu (Grok, Groq) <c>choices[0].finish_reason</c>; hata gövdesinden mesajı çıkarır. Yalnız teşhis içindir,
+/// Claude <c>stop_reason</c>, OpenAI uyumlu (Groq) <c>choices[0].finish_reason</c>; hata gövdesinden mesajı çıkarır. Yalnız teşhis içindir,
 /// cevap işlemeyi etkilemez.
 /// </summary>
 public static class AiResponseInspector
@@ -42,7 +42,7 @@ public static class AiResponseInspector
             {
                 AiOptions.GeminiProvider => Gemini(root),
                 AiOptions.ClaudeProvider => Claude(root),
-                AiOptions.GrokProvider or AiOptions.GroqProvider => OpenAiCompatible(root),
+                AiOptions.GroqProvider => OpenAiCompatible(root),
                 _ => new AiResponseSummary("cevap alındı", false)
             };
         }

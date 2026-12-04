@@ -23,7 +23,7 @@ Başka bir AI kullanıyorsan bu dosyanın içeriğini ilk mesaj olarak ver.
 
 - Var olduğundan emin olmadığın bir paket, sınıf, metot veya API kullanma. Emin değilsen derle ve gör.
 - "Çalışıyor" demeden önce **kanıt**: `dotnet build` ve `dotnet test` çıktısı temiz olmalı. Çalıştırmadığın şeyi çalışıyor diye raporlama.
-- Test yazmadan hesaplama kodu (CPM, EVM, skor, Monte Carlo, risk) commit etme. Hesaplamalar elle doğrulanabilir küçük örneklerle test edilir.
+- Test yazmadan hesaplama kodu (CPM, EVM, skor, Monte Carlo, risk) teslim etme. Hesaplamalar elle doğrulanabilir küçük örneklerle test edilir.
 - Bilmediğin/belirsiz bir gereksinimde uydurma; makul bir varsayım yap ve PROGRESS'e "Varsayım:" olarak yaz.
 - Dosya/klasör yapısını `docs/PLAN.md` → "Kod Yapısı" bölümüne göre koru.
 
@@ -55,8 +55,10 @@ Başka bir AI kullanıyorsan bu dosyanın içeriğini ilk mesaj olarak ver.
 - [ ] Hesaplama içeren kodun birim testi var
 - [ ] `docs/PLAN.md` checkbox'ı işaretlendi
 - [ ] `docs/PROGRESS.md`'ye kayıt eklendi (ne yapıldı, varsayımlar, bilinen sorunlar, sıradaki adım)
-- [ ] Anlamlı bir commit mesajı ile commit edildi
+- [ ] **Commit atılmadı**: AI ajanları `git commit` / `git push` yapmaz; değişiklikler commit'lenmeden bırakılır,
+      commit'i kullanıcı kendisi atar (kullanıcı kararı, 2026-11-23). Raporda önerilen commit mesajı verilir.
 
 ## 6. Oturum sonu raporu (her oturumda)
 
-Kısa liste: yapılanlar · değişen dosyalar · yeni sayfalar · DB değişiklikleri · test sonucu · bilinen sorunlar · sıradaki adım.
+Kısa liste: yapılanlar · değişen dosyalar · yeni sayfalar · DB değişiklikleri · test sonucu · bilinen sorunlar · sıradaki adım ·
+önerilen commit mesajı.

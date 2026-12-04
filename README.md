@@ -25,16 +25,16 @@ dotnet ef database update -p src/ProjectMind.Infrastructure -s src/ProjectMind.W
 dotnet run --project src/ProjectMind.Web
 ```
 
-### AI bağlantısı (Gemini, Claude, Grok veya Groq)
+### AI bağlantısı (Gemini, Claude veya Groq)
 
 **En kolay yol:** uygulamayı açın → sol menü **⚙ Ayarlar** → sağlayıcıyı seçin → anahtarı yapıştırın → **Kaydet ve kullan**.
-Yeniden başlatmak gerekmez. Ayarlar sayfasının üstündeki tablo dört sağlayıcının anahtarının tanımlı olup olmadığını
+Yeniden başlatmak gerekmez. Ayarlar sayfasının üstündeki tablo üç sağlayıcının anahtarının tanımlı olup olmadığını
 (maskeli: ilk/son 4 karakter), nereden okunduğunu ve modelini gösterir. Kayıtlı bir anahtara geçmek için **Bunu kullan**;
 bir anahtarı kaydetmek diğerlerini silmez.
 
-> **Grok ≠ Groq.** *Grok* Elon Musk'ın xAI şirketinin modelidir (anahtar `xai-` ile başlar, https://console.x.ai).
-> *Groq* ayrı bir şirkettir (anahtar `gsk_` ile başlar, https://console.groq.com/keys). Anahtar yanlış satıra
-> kaydedilirse Ayarlar uyarır ve **"… satırına taşı"** düğmesi çıkar; yanlış satırdaki anahtarla istek gönderilmez.
+> **Groq ≠ Grok.** Uygulama *Groq*'u destekler (anahtar `gsk_` ile başlar, https://console.groq.com/keys). xAI'nin
+> *Grok* modeli desteklenmez (D39). Anahtar yanlış satıra kaydedilirse (ör. Claude'un `sk-ant-` anahtarı Groq satırına)
+> Ayarlar uyarır ve **"… satırına taşı"** düğmesi çıkar; yanlış satırdaki anahtarla istek gönderilmez.
 
 **AI cevap vermiyorsa:** sol menü **🧾 Log kayıtları** → Tür "AI istekleri", Seviye "Uyarı ve hata". Her isteğin HTTP
 durumu, süresi ve sağlayıcıdan **gelen ham cevap** satır açılınca görünür (ör. `401 Invalid API Key`, `429` kota,
@@ -52,11 +52,10 @@ Elle yapmak isterseniz:
 ```
 
 Anahtar yoksa uygulama Mock modda çalışır (AI cevap vermez). Model ve diğer ayarlar `appsettings.json` → `AI` bölümünde
-(`AI:Gemini:Model`). Claude'a geçmek için `"Provider": "Claude"` ve `"Claude": { "ApiKey": "..." }`; xAI Grok için
-`"Provider": "Grok"` ve `"Grok": { "ApiKey": "..." }` (anahtar: https://console.x.ai, varsayılan model `grok-4.7`,
-akıl yürütme derinliği `AI:GrokReasoningEffort` = `low`); Groq için `"Provider": "Groq"` ve `"Groq": { "ApiKey": "gsk_..." }`
-(varsayılan model `openai/gpt-oss-120b`, `AI:GroqReasoningEffort` = `low`; Llama gibi akıl yürütmesiz bir model seçerseniz
-bu ayarı boş bırakın). Ortam değişkenleri: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`.
+(`AI:Gemini:Model`). Claude'a geçmek için `"Provider": "Claude"` ve `"Claude": { "ApiKey": "..." }`; Groq için
+`"Provider": "Groq"` ve `"Groq": { "ApiKey": "gsk_..." }` (varsayılan model `openai/gpt-oss-120b`,
+`AI:GroqReasoningEffort` = `low`; Llama gibi akıl yürütmesiz bir model seçerseniz bu ayarı boş bırakın).
+Ortam değişkenleri: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`.
 
 ```bash
 dotnet test                                # testler
@@ -94,7 +93,7 @@ Sol menüdeki **📊 Değerlendirme** sayfası (`/evaluation`) araştırma sorul
 
 - **LLM sağlayıcı karşılaştırması** (`/evaluation` → "LLM sağlayıcı karşılaştırması"): sabit görev seti `eval-v1` (proje yorumu,
   iki senaryolu senaryo yorumu, hibrit eksik iş ve salt okunur araç gerektiren 5 sohbet sorusu) demo projesinde, **API anahtarı
-  olan her sağlayıcıyla** (Gemini, Claude, Grok; Mock atlanır) `Evaluation:Repeats` (varsayılan 3) kez çalışır. Gerçek API
+  olan her sağlayıcıyla** (Gemini, Claude, Groq; Mock atlanır) `Evaluation:Repeats` (varsayılan 3) kez çalışır. Gerçek API
   çağrısı yapar, ücretli olabilir; "İptal et" ile durdurulabilir. Hiçbir kart uygulanmaz: sohbette oluşan kartlar otomatik
   reddedilir ve öneri kabul oranına girmez. Sonuç: sağlayıcı × görev için şema geçerlilik, doğrulanamayan sayı, hata oranı,
   süre ve (sağlayıcı bildiriyorsa) token ortalaması + CSV. Ham çağrılar "AI kayıtları CSV"sinde `evaluation_run_id` ile.

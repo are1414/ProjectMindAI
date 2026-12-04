@@ -88,7 +88,6 @@ public sealed partial class AiHttpLogHandler(AppLogQueue queue, TimeProvider tim
         null => null,
         "generativelanguage.googleapis.com" => AiOptions.GeminiProvider,
         "api.anthropic.com" => AiOptions.ClaudeProvider,
-        "api.x.ai" => AiOptions.GrokProvider,
         "api.groq.com" => AiOptions.GroqProvider,
         var host => host
     };
@@ -97,7 +96,7 @@ public sealed partial class AiHttpLogHandler(AppLogQueue queue, TimeProvider tim
     public static string? ModelFromPath(Uri? uri) =>
         uri is not null && GeminiModelPath().Match(uri.AbsolutePath) is { Success: true } m ? m.Groups[1].Value : null;
 
-    /// <summary>JSON istek gövdesindeki "model" alanı (Claude, Grok). Gövde belleğe alınır; saklanmaz.</summary>
+    /// <summary>JSON istek gövdesindeki "model" alanı (Claude, Groq). Gövde belleğe alınır; saklanmaz.</summary>
     private static async Task<string?> ModelFromBodyAsync(HttpContent? content, CancellationToken ct)
     {
         if (content is null)

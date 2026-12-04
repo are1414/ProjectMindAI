@@ -11,8 +11,11 @@ using ProjectMind.Infrastructure.Ai;
 
 namespace ProjectMind.Tests.Unit;
 
-/// <summary>Grok (xAI Chat Completions) araç döngüsü ve JSON çağrısı, gerçek ağa çıkmadan sahte HTTP cevaplarıyla test edilir.</summary>
-public class GrokChatModelTests
+/// <summary>
+/// OpenAI uyumlu Chat Completions tabanı (<see cref="OpenAiCompatibleChatModel"/>) Groq üzerinden: araç döngüsü, JSON çağrısı,
+/// tekrar deneme ve hata mesajları; gerçek ağa çıkmadan sahte HTTP cevaplarıyla test edilir.
+/// </summary>
+public class OpenAiCompatibleChatModelTests
 {
     private sealed class FakeHandler(params (HttpStatusCode Status, string Body)[] responses) : HttpMessageHandler
     {
@@ -40,10 +43,10 @@ public class GrokChatModelTests
     }
 
     private static AiOptions Options(string effort = "low") =>
-        new() { Grok = new() { Model = "grok-test", ApiKey = "xai-KEY" }, RetryDelayMs = 0, GrokReasoningEffort = effort };
+        new() { Groq = new() { Model = "groq-test", ApiKey = "gsk_KEY" }, RetryDelayMs = 0, GroqReasoningEffort = effort };
 
-    private static GrokChatModel Model(FakeHandler handler, AiOptions? options = null) =>
-        new(new HttpClient(handler), options ?? Options(), NullLogger<GrokChatModel>.Instance);
+    private static GroqChatModel Model(FakeHandler handler, AiOptions? options = null) =>
+        new(new HttpClient(handler), options ?? Options(), NullLogger<GroqChatModel>.Instance);
 
     private static ChatTurnRequest Request() => new(
         "sistem", [new ChatHistoryItem(ChatRole.User, "önceki"), new ChatHistoryItem(ChatRole.Assistant, "cevap")],
@@ -71,16 +74,16 @@ public class GrokChatModelTests
         var result = await Model(handler).CompleteTurnAsync(Request(), executor, CancellationToken.None);
 
         Assert.Equal("Projeyi önerdim.", result.Text.Trim());   // reasoning_content cevaba girmez
-        Assert.Equal("grok-test", result.Model);
+        Assert.Equal("groq-test", result.Model);
         Assert.Equal("create_project", executor.Calls.Single().Name);
         Assert.Equal("X", executor.Calls.Single().Input.GetProperty("name").GetString());
         // İki turun toplamı; akıl yürütme token'ları çıkışa dahil (150 − 100 = 50, 205 − 200 = 5).
         Assert.Equal(new ChatUsage(300, 55), result.Usage);
 
         var (url, authorization, first) = handler.Requests[0];
-        Assert.Equal("https://api.x.ai/v1/chat/completions", url);
-        Assert.Equal("Bearer xai-KEY", authorization);
-        Assert.Equal("grok-test", first["model"]!.GetValue<string>());
+        Assert.Equal("https://api.groq.com/openai/v1/chat/completions", url);
+        Assert.Equal("Bearer gsk_KEY", authorization);
+        Assert.Equal("groq-test", first["model"]!.GetValue<string>());
         Assert.Equal("low", first["reasoning_effort"]!.GetValue<string>());
         Assert.Equal(8000, first["max_completion_tokens"]!.GetValue<int>());
         Assert.Equal(["system", "user", "assistant", "user"],
@@ -151,7 +154,7 @@ public class GrokChatModelTests
         var result = await Model(handler).CompleteJsonAsync(JsonRequest(), CancellationToken.None);
 
         Assert.Equal(content, result.Json);
-        Assert.Equal("grok-test", result.Model);
+        Assert.Equal("groq-test", result.Model);
         Assert.Equal(new ChatUsage(50, 50), result.Usage);   // total yoksa completion + reasoning
         Assert.NotNull(AnalysisCommentSchema.TryParse(result.Json, out _));
 
@@ -196,7 +199,7 @@ public class GrokChatModelTests
     [InlineData(HttpStatusCode.Unauthorized, "{}", "anahtarı geçersiz")]
     [InlineData(HttpStatusCode.BadRequest, """{"error":"Incorrect API key provided"}""", "anahtarı geçersiz")]
     [InlineData(HttpStatusCode.Forbidden, "{}", "kredi")]
-    [InlineData(HttpStatusCode.NotFound, "{}", "'grok-test'")]
+    [InlineData(HttpStatusCode.NotFound, "{}", "'groq-test'")]
     [InlineData(HttpStatusCode.BadRequest, """{"error":"unknown parameter"}""", "kabul etmedi")]
     public async Task Http_errors_become_friendly_messages(HttpStatusCode status, string body, string expected)
     {
@@ -211,17 +214,17 @@ public class GrokChatModelTests
     [Fact]
     public void Usage_is_null_when_provider_does_not_report_it()
     {
-        Assert.Null(GrokChatModel.ReadUsage(JsonNode.Parse("""{"choices":[]}""")));
-        Assert.Equal(new ChatUsage(10, 7), GrokChatModel.ReadUsage(JsonNode.Parse(
+        Assert.Null(OpenAiCompatibleChatModel.ReadUsage(JsonNode.Parse("""{"choices":[]}""")));
+        Assert.Equal(new ChatUsage(10, 7), OpenAiCompatibleChatModel.ReadUsage(JsonNode.Parse(
             """{"usage":{"prompt_tokens":10,"completion_tokens":7}}""")));
     }
 
     [Fact]
-    public void Provider_key_and_catalog_include_grok_only_with_key()
+    public void Provider_key_and_catalog_include_groq_only_with_key()
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddHttpClient<GrokChatModel>();
+        services.AddHttpClient<GroqChatModel>();
         services.AddScoped<GeminiChatModel>(_ => throw new InvalidOperationException("anahtarsız sağlayıcı çözülmemeli"));
         services.AddScoped<ClaudeChatModel>(_ => throw new InvalidOperationException("anahtarsız sağlayıcı çözülmemeli"));
         var options = Options();
@@ -230,11 +233,11 @@ public class GrokChatModelTests
 
         var catalog = new EvaluationModelCatalog(provider, options).GetProviders();
 
-        var grok = Assert.Single(catalog, p => p.Name == AiOptions.GrokProvider);
-        Assert.True(grok.IsAvailable);
-        Assert.Equal("grok-test", grok.ModelName);
-        Assert.Equal("Grok/grok-test", Assert.IsType<GrokChatModel>(grok.Model).ProviderKey);
-        Assert.All(catalog.Where(p => p.Name != AiOptions.GrokProvider), p => Assert.False(p.IsAvailable));
-        Assert.Equal(["Gemini", "Claude", "Grok", "Groq", "Mock"], catalog.Select(p => p.Name));
+        var groq = Assert.Single(catalog, p => p.Name == AiOptions.GroqProvider);
+        Assert.True(groq.IsAvailable);
+        Assert.Equal("groq-test", groq.ModelName);
+        Assert.Equal("Groq/groq-test", Assert.IsType<GroqChatModel>(groq.Model).ProviderKey);
+        Assert.All(catalog.Where(p => p.Name != AiOptions.GroqProvider), p => Assert.False(p.IsAvailable));
+        Assert.Equal(["Gemini", "Claude", "Groq", "Mock"], catalog.Select(p => p.Name));   // xAI Grok yok (D39)
     }
 }

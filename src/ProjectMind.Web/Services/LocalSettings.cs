@@ -6,11 +6,11 @@ using ProjectMind.Application.Ai;
 namespace ProjectMind.Web.Services;
 
 /// <summary>Ayarlar sayfasındaki anahtar tablosunun bir satırı. Anahtarın kendisi yoktur, yalnız maskeli hali.</summary>
-/// <param name="MaskedKey">"xai-…k3Fw (84 karakter)"; anahtar yoksa null.</param>
+/// <param name="MaskedKey">"gsk_…k3Fw (56 karakter)"; anahtar yoksa null.</param>
 /// <param name="Source">Anahtarın okunduğu yer (dosya adı / ortam değişkeni); anahtar yoksa null.</param>
 /// <param name="SourcePath">Anahtar bir dosyadan okunuyorsa dosyanın tam yolu (ipucu olarak gösterilir).</param>
 /// <param name="IsSelected">Ayarlarda seçili sağlayıcı (AI:Provider) bu mu?</param>
-/// <param name="KeyOwner">Anahtar ön ekinden başka bir sağlayıcıya ait görünüyorsa o sağlayıcı (ör. Grok satırında "gsk_" → Groq).</param>
+/// <param name="KeyOwner">Anahtar ön ekinden başka bir sağlayıcıya ait görünüyorsa o sağlayıcı (ör. Groq satırında "sk-ant-" → Claude).</param>
 public sealed record ProviderKeyStatus(
     string Provider, string Model, string? MaskedKey, string? Source, bool IsSelected, string? KeyOwner = null,
     string? SourcePath = null)

@@ -32,7 +32,7 @@ public class AppLog
     /// <summary>Ham cevap gövdesi ya da istisna metni; uzunsa kesilir.</summary>
     public string? Detail { get; set; }
 
-    /// <summary>AI isteğinde sağlayıcı (Gemini / Claude / Grok).</summary>
+    /// <summary>AI isteğinde sağlayıcı (Gemini / Claude / Groq).</summary>
     public string? Provider { get; set; }
 
     public string? Model { get; set; }

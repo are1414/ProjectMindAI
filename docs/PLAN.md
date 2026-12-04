@@ -124,8 +124,9 @@
   saat dahil) / sil, kişi ekle / düzenle / sil, bağımlılık ekle / kaldır — sohbetsiz, açılır pencere formlarıyla (D33)
 - [x] (Kullanıcı isteği, 2026-11-23) AI yorumu geçmişi: kayıtlı yorum varsa buton önce **Son yorumu göster** (LLM yok),
   sonra **Yeni yorum al**; Durum ve What-if kartında "Yorum geçmişi" listesi, eski veriye göre üretilen yorumda uyarı (D34)
-- [x] (Kullanıcı isteği, 2026-11-23) xAI **Grok** sağlayıcısı (Chat Completions, araç + JSON şema, sağlayıcı karşılaştırmasında
-  da) ve Ayarlar'da kayıtlı anahtar tablosu: maskeli anahtar, kaynak, model, **Bunu kullan** / **Anahtar ekle** (D35)
+- [x] (Kullanıcı isteği, 2026-11-23) ~~xAI **Grok** sağlayıcısı (Chat Completions, araç + JSON şema, sağlayıcı karşılaştırmasında
+  da) ve~~ Ayarlar'da kayıtlı anahtar tablosu: maskeli anahtar, kaynak, model, **Bunu kullan** / **Anahtar ekle** (D35;
+  Grok D39 ile kaldırıldı)
 - [x] (Kullanıcı isteği, 2026-11-23) Genel hata taraması ve düzeltmeler: formlarda hep görünen "Error" satırı (servis hatası
   görünmüyordu); yeni projede durum hesabının çökmesi (günlük snapshot yarışı); alt işlere açılınca döngü kuran bağımlılık
   ve taşıma; Gemini kota (429) hatasının "çok yoğun" gösterilmesi ve kotasız yedek modele geçilmesi (D36)
@@ -134,6 +135,9 @@
   (tür, seviye, sağlayıcı, tarih ve metin filtresi; satır açılınca ham cevap) (D37)
 - [x] (Kullanıcı isteği, 2026-11-23) **Groq** (groq.com) sağlayıcısı; Grok/Groq ortak OpenAI uyumlu istemci; yanlış
   sağlayıcıya kaydedilen anahtar için uyarı, istek göndermeme ve **"… satırına taşı"** düğmesi (D38)
+- [x] (Kullanıcı isteği, 2026-11-23) xAI **Grok** sağlayıcısı kaldırıldı, Groq kaldı (sağlayıcılar: Gemini, Claude, Groq);
+  ortak OpenAI uyumlu taban testleri Groq üzerinden. AI ajanları artık commit atmıyor, commit'i kullanıcı atıyor
+  (CLAUDE.md §5) (D39)
 
 ### FAZ 10 — Rapor ve sunum
 - [ ] Rapor bölümleri, sunum, demo videosu
@@ -145,7 +149,7 @@
 src/
   ProjectMind.Domain/          Entity, enum (bağımlılıksız)
   ProjectMind.Application/     Servisler, DTO, iş kuralları, hesaplama motorları
-  ProjectMind.Infrastructure/  EF Core (SQL Server), migrations, AI sağlayıcıları (Gemini, Claude, Grok, Groq, Mock),
+  ProjectMind.Infrastructure/  EF Core (SQL Server), migrations, AI sağlayıcıları (Gemini, Claude, Groq, Mock),
                                log kayıtları (Logging/), ML.NET
   ProjectMind.Web/             Blazor Server bileşenleri (Components/), wwwroot/app.css
 tests/
@@ -186,8 +190,7 @@ docs/                          Plan, kararlar, ilerleme
 - Eksik iş kontrolünü (kural katmanı) sohbetsiz çalıştıran düğme ve önerileri tek tıkla ekleme (D33)
 - İşler tablosunda Durum hücresinden hızlı durum seçimi (bugün Düzenle penceresinden; D33)
 - Ayarlar'da kayıtlı bir anahtarı kaldırma düğmesi ve "Bağlantıyı dene" (küçük bir test çağrısı) (D35)
-- Grok için Responses API'ye geçiş ve 404'te `/v1/models` ile yedek model arama (bugün Chat Completions, yedek yok; D35)
 - Log kayıtlarını CSV indirme ve "Kayıtları temizle" düğmesi (bugün yalnız saklama süresiyle otomatik silme; D37)
 - Sohbetteki AI hata mesajından ilgili log kaydına doğrudan bağlantı (D37)
-- Groq/Grok 429 cevabındaki `retry-after` süresine göre bekleyip tekrar deneme (bugün sabit kısa bekleme; D38)
+- Groq 429 cevabındaki `retry-after` süresine göre bekleyip tekrar deneme (bugün sabit kısa bekleme; D38)
 - Groq ücretsiz katmanının düşük dakikalık token sınırı için sohbet bağlamını / araç şemalarını kısaltan "hafif mod" (D38)

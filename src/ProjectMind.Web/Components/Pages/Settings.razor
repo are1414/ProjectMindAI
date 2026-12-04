@@ -107,7 +107,6 @@
         <small class="muted">
             Gemini: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ·
             Claude: <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> ·
-            Grok (xAI): <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a> ·
             Groq: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>
         </small>
 
@@ -156,7 +155,6 @@
     {
         AiOptions.GeminiProvider => "Google Gemini",
         AiOptions.ClaudeProvider => "Anthropic Claude",
-        AiOptions.GrokProvider => "xAI Grok",
         AiOptions.GroqProvider => "Groq",
         _ => provider
     };
@@ -171,7 +169,7 @@
 
     private void Save()
     {
-        // Ön ekinden sahibi belli anahtar yanlış sağlayıcıya kaydedilmesin (ör. Groq "gsk_" anahtarı xAI Grok'a).
+        // Ön ekinden sahibi belli anahtar yanlış sağlayıcıya kaydedilmesin (ör. Claude "sk-ant-" anahtarı Groq'a).
         if (AiOptions.ProviderForKey(_apiKey) is { } owner && owner != _provider)
         {
             _error = true;

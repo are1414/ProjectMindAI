@@ -32,10 +32,9 @@ public class GroqChatModelTests
             Task.FromResult(new ToolExecutionResult("Öneri #1 oluşturuldu", false));
     }
 
-    private static AiOptions Options(string? groqKey = "gsk_KEY", string? grokKey = null) => new()
+    private static AiOptions Options(string? groqKey = "gsk_KEY") => new()
     {
         Groq = new() { Model = "openai/gpt-oss-120b", ApiKey = groqKey },
-        Grok = new() { Model = "grok-4.7", ApiKey = grokKey },
         RetryDelayMs = 0
     };
 
@@ -79,28 +78,16 @@ public class GroqChatModelTests
     }
 
     [Fact]
-    public async Task Grok_does_not_add_name_to_tool_result()
-    {
-        var handler = new FakeHandler((HttpStatusCode.OK, ToolCallResponse), (HttpStatusCode.OK, TextResponse));
-        var model = new GrokChatModel(new HttpClient(handler), Options(grokKey: "xai-KEY"), NullLogger<GrokChatModel>.Instance);
-
-        await model.CompleteTurnAsync(Request(), new Executor(), CancellationToken.None);
-
-        Assert.StartsWith("https://api.x.ai/v1/", handler.Requests[0].Url);
-        Assert.Null(handler.Requests[1].Body["messages"]!.AsArray().Last()!["name"]);
-    }
-
-    [Fact]
-    public async Task Groq_key_saved_under_xai_grok_is_rejected_before_any_request()
+    public async Task Claude_key_saved_under_groq_is_rejected_before_any_request()
     {
         var handler = new FakeHandler();
-        var model = new GrokChatModel(new HttpClient(handler), Options(grokKey: "gsk_WRONGPLACE"), NullLogger<GrokChatModel>.Instance);
+        var model = new GroqChatModel(new HttpClient(handler), Options(groqKey: "sk-ant-WRONGPLACE"), NullLogger<GroqChatModel>.Instance);
 
         var ex = await Assert.ThrowsAsync<ChatModelException>(() =>
             model.CompleteTurnAsync(Request(), new Executor(), CancellationToken.None));
 
-        Assert.Contains("Groq anahtarı", ex.Message);
-        Assert.Contains("Groq satırına taşı", ex.Message);
+        Assert.Contains("Claude anahtarı", ex.Message);
+        Assert.Contains("Claude satırına taşı", ex.Message);
         Assert.Empty(handler.Requests);
     }
 
@@ -119,7 +106,7 @@ public class GroqChatModelTests
     }
 
     [Theory]
-    [InlineData("xai-abc", AiOptions.GrokProvider)]
+    [InlineData("xai-abc", null)]   // xAI Grok desteklenmez (D39)
     [InlineData("gsk_abc", AiOptions.GroqProvider)]
     [InlineData(" sk-ant-abc", AiOptions.ClaudeProvider)]
     [InlineData("AIzaabc", null)]

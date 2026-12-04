@@ -72,16 +72,17 @@ public class AppLoggingTests
     [Fact]
     public async Task Successful_but_truncated_answer_is_a_warning_and_model_comes_from_request_body()
     {
-        const string body = """{"model":"grok-x","choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}]}""";
+        const string body = """{"model":"groq-x","choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}]}""";
         var queue = Queue();
         using var client = Client(queue, _ => Json(HttpStatusCode.OK, body));
 
-        await client.PostAsync("https://api.x.ai/v1/chat/completions", JsonContent.Create(new { model = "grok-4.7", messages = Array.Empty<object>() }));
+        await client.PostAsync("https://api.groq.com/openai/v1/chat/completions",
+            JsonContent.Create(new { model = "openai/gpt-oss-120b", messages = Array.Empty<object>() }));
 
         var entry = Assert.Single(Drain(queue));
         Assert.Equal(AppLogLevel.Warning, entry.Level);
-        Assert.Equal("Grok", entry.Provider);
-        Assert.Equal("grok-4.7", entry.Model);
+        Assert.Equal("Groq", entry.Provider);
+        Assert.Equal("openai/gpt-oss-120b", entry.Model);
         Assert.Contains("bitiş: length · metin ve araç çağrısı yok", entry.Message);
     }
 
@@ -109,7 +110,7 @@ public class AppLoggingTests
         var queue = Queue(new AppLogOptions { Enabled = false });
         using var client = Client(queue, _ => Json(HttpStatusCode.OK, "{}"));
 
-        await client.GetAsync("https://api.x.ai/v1/models");
+        await client.GetAsync("https://api.groq.com/openai/v1/models");
 
         Assert.Empty(Drain(queue));
     }
@@ -127,7 +128,7 @@ public class AppLoggingTests
     [InlineData("Claude", """{"stop_reason":"tool_use","content":[{"type":"text","text":"a"},{"type":"tool_use"}]}""", false, "metin + 1 araç çağrısı")]
     [InlineData("Groq", """{"choices":[{"message":{"content":"Tamam"},"finish_reason":"stop"}]}""", false, "bitiş: stop · metin")]
     [InlineData("Groq", """{"choices":[]}""", true, "cevap yok (choices boş)")]
-    [InlineData("Grok", "<html>Bad gateway</html>", true, "JSON olmayan cevap")]
+    [InlineData("Groq", "<html>Bad gateway</html>", true, "JSON olmayan cevap")]
     public void Inspector_explains_successful_responses(string provider, string body, bool suspicious, string expected)
     {
         var summary = AiResponseInspector.Inspect(provider, 200, body);
